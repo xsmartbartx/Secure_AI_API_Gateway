@@ -65,7 +65,7 @@
   --layout-prose-max: 680px;
 }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme=light]) {
+  :root:not([data-theme=light]):not([data-nx-theme]) {
     --color-bg: #09090b;
     --color-surface: #18181b;
     --color-surface-raised: #1c1c1f;
@@ -89,7 +89,8 @@
     --color-nav-active: #ffffff;
   }
 }
-:root[data-theme=dark] {
+:root[data-theme=dark],
+:root[data-nx-theme=dark]:not([data-theme=light]) {
   --color-bg: #09090b;
   --color-surface: #18181b;
   --color-surface-raised: #1c1c1f;

@@ -1,5 +1,6 @@
 import './globals.css'
 import type { Metadata } from 'next'
+import { NexoraHead } from '@/components/nexora-chrome'
 
 export const metadata: Metadata = {
   metadataBase: new URL('https://gateway.onenexora.com'),
@@ -8,5 +9,6 @@ export const metadata: Metadata = {
 }
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  return <html lang="en"><body>{children}</body></html>
+  // The NEXORA theme script sets data-nx-theme on <html> before React hydrates.
+  return <html lang="en" suppressHydrationWarning><head><NexoraHead /></head><body>{children}</body></html>
 }
