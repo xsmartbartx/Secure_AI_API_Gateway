@@ -8,6 +8,7 @@ name: gateway
 
 services:
   postgres:
+    mem_limit: 512m
     image: postgres:16-alpine
     restart: unless-stopped
     environment:
@@ -22,6 +23,7 @@ services:
       retries: 20
 
   redis:
+    mem_limit: 256m
     image: redis:7-alpine
     restart: unless-stopped
     command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "128mb", "--maxmemory-policy", "volatile-ttl"]
@@ -59,6 +61,7 @@ services:
         condition: service_healthy
 
   api:
+    mem_limit: 256m
     build: ../apps/api
     restart: unless-stopped
     environment: *api-env
@@ -69,6 +72,7 @@ services:
         condition: service_healthy
 
   web:
+    mem_limit: 256m
     build:
       context: ../apps/web
       args:
