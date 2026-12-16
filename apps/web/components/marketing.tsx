@@ -7,14 +7,15 @@ export function MarketingShell({ children }: Readonly<{ children: ReactNode }>) 
   return <>
     <ProductBar />
     <main id="main">{children}</main>
-    <footer className="border-t border-border bg-surface">
+    {/* A named region, not a <footer>: the NEXORA footer below is the page's one contentinfo. */}
+    <section aria-label="About Gateway" className="border-t border-border bg-surface">
       <div className="mx-auto flex max-w-marketing flex-wrap items-center justify-between gap-4 px-4 py-8 text-sm text-text-muted">
         <span>Gateway is in beta.</span>
-        <nav aria-label="Footer" className="flex flex-wrap gap-5">
+        <nav aria-label="Gateway links" className="flex flex-wrap gap-5">
           <Link href="/data-handling">Data handling</Link><Link href="/terms">Terms</Link><Link href="/privacy">Privacy</Link>
         </nav>
       </div>
-    </footer>
+    </section>
     <NexoraFooter />
   </>
 }
