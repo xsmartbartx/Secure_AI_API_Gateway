@@ -20,7 +20,7 @@ const NAV = [
   { href: '/app/billing', label: 'Billing', icon: CreditCard },
   { href: '/app/settings', label: 'Settings', icon: Settings },
 ]
-// Shown only when the API says the signed-in person is the platform owner (everyone else gets a 404 from /api/owner/me).
+// Shown only when /api/me says the signed-in person is the platform owner.
 const OWNER_NAV = { href: '/app/owner', label: 'All organizations', icon: Building2 }
 
 export default function AppLayout({ children }: Readonly<{ children: React.ReactNode }>) {
@@ -32,9 +32,8 @@ function AppShell({ children }: Readonly<{ children: React.ReactNode }>) {
   const path = usePathname()
   const [open, setOpen] = useState(false)
   const [dark, setDark] = useState(false)
-  const { data: me } = useApi<{ org: { name: string; plan: string }; member: { email: string; role: string; status: string }; usage?: { used: number; limit: number } }>('/api/me')
-  const { data: owner } = useApi<{ owner: boolean }>('/api/owner/me')
-  const nav = owner?.owner ? [...NAV, OWNER_NAV] : NAV
+  const { data: me } = useApi<{ org: { name: string; plan: string }; member: { email: string; role: string; status: string }; usage?: { used: number; limit: number }; platform_owner?: boolean }>('/api/me')
+  const nav = me?.platform_owner ? [...NAV, OWNER_NAV] : NAV
   useEffect(() => { try { const t = localStorage.getItem('theme'); if (t) setDark(t === 'dark') } catch {} }, [])
   useEffect(() => { document.documentElement.dataset.theme = dark ? 'dark' : 'light'; try { localStorage.setItem('theme', dark ? 'dark' : 'light') } catch {} }, [dark])
   useEffect(() => setOpen(false), [path])

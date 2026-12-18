@@ -38,7 +38,7 @@ async def _audit() -> list[OwnerAuditEvent]:
 
 
 async def test_everyone_gets_404_while_the_pin_is_empty(client):
-    for path in ("/api/owner/me", "/api/owner/overview", "/api/owner/orgs"):
+    for path in ("/api/owner/overview", "/api/owner/orgs"):
         assert (await client.get(path, headers=BOSS)).status_code == 404
 
 
@@ -54,12 +54,13 @@ async def test_owner_sees_every_org_and_each_read_is_audited(client, pinned):
     await client.get("/api/me", headers=who("bob", "org_b"))
     await client.post("/api/keys", json={"name": "ci"}, headers=who("bob", "org_b"))
 
-    assert (await client.get("/api/owner/me", headers=BOSS)).json()["owner"] is True
+    assert (await client.get("/api/me", headers=who("bob", "org_b"))).json()["platform_owner"] is False
+    assert (await client.get("/api/me", headers={**BOSS, "x-dev-org": "org_boss"})).json()["platform_owner"] is True
     ov = (await client.get("/api/owner/overview", headers=BOSS)).json()
-    assert ov["organizations"] == 2 and ov["people"] == 2 and ov["active_keys"] == 1
+    assert ov["organizations"] == 3 and ov["people"] == 3 and ov["active_keys"] == 1
 
     listing = (await client.get("/api/owner/orgs", headers=BOSS)).json()
-    assert listing["total"] == 2 and {o["external_org_id"] for o in listing["items"]} == {"org_a", "org_b"}
+    assert listing["total"] == 3 and {o["external_org_id"] for o in listing["items"]} == {"org_a", "org_b", "org_boss"}
     found = (await client.get("/api/owner/orgs", params={"q": "bob@"}, headers=BOSS)).json()
     assert [o["external_org_id"] for o in found["items"]] == ["org_b"]
 
@@ -70,7 +71,7 @@ async def test_owner_sees_every_org_and_each_read_is_audited(client, pinned):
     assert (await client.get("/api/owner/orgs/nope", headers=BOSS)).status_code == 404
 
     events = await _audit()
-    assert [e.subject for e in events][:1] == ["overview"]  # /me reads nothing and is not audited
+    assert [e.subject for e in events][:1] == ["overview"]
     assert len(events) == 4 and all(e.external_user_id == "user_boss" and e.action == "owner.viewed" for e in events)
     assert events[-1].org_id == org_b
 

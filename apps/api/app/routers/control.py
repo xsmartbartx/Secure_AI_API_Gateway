@@ -10,6 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import accounts
+from app.config import settings
 from app.retention import RETENTION_DAYS
 from app.db import Member, ApiKey, RequestLog, SecurityEvent, get_session
 from app.deps import Principal, require
@@ -51,7 +52,9 @@ async def me(p: Principal = Depends(require("viewer", allow_suspended=True)), s:
     return {"org": {"id": p.org.id, "name": p.org.name, "plan": p.org.plan, "quota": p.org.monthly_call_quota,
                     "retention_days": RETENTION_DAYS.get(p.org.plan, 7)},
             "member": {"email": p.member.email, "role": p.role, "status": p.member.status},
-            "usage": {"used": await billable_this_month(p.org.id, s=s), "limit": p.org.monthly_call_quota}}  # drives the dashboard's quota banner
+            "usage": {"used": await billable_this_month(p.org.id, s=s), "limit": p.org.monthly_call_quota},  # drives the dashboard's quota banner
+            # shows the owner-view link; the owner endpoints check the pin themselves
+            "platform_owner": p.member.external_user_id in settings.owner_ids}
 
 
 class OrgDelete(BaseModel):

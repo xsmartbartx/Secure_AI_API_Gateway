@@ -25,12 +25,6 @@ def _iso(v: dt.datetime | None) -> str | None:
     return v.isoformat() if v else None
 
 
-@router.get("/me")
-async def me(owner: str = Depends(platform_owner)):
-    """Lets the dashboard decide whether to show the owner link. Not audited: it reads no customer data."""
-    return {"owner": True, "user_id": owner}
-
-
 @router.get("/overview")
 async def overview(owner: str = Depends(platform_owner), s: AsyncSession = Depends(get_session)):
     first = dt.datetime.now(dt.timezone.utc).date().replace(day=1)
