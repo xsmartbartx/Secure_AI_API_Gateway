@@ -19,6 +19,9 @@ class Settings(BaseSettings):
     AUTH_ISSUER: str = ""
     # Dev only: trust X-Dev-Org / X-Dev-User headers. Ignored when ENV=prod.
     DEV_AUTH: bool = True
+    # The platform owner's NEXORA account user id(s), comma-separated (`user_...`). Only they see the cross-organization
+    # owner view (/api/owner); everyone else gets a 404. Empty = nobody, the view is off.
+    NEXORA_OWNER_USER_IDS: str = ""
 
     REDIS_URL: str = ""  # empty = in-memory limiter (dev/tests only)
 
@@ -45,6 +48,10 @@ class Settings(BaseSettings):
     FREE_MONTHLY_QUOTA: int = 100
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+
+    @property
+    def owner_ids(self) -> frozenset[str]:
+        return frozenset(u.strip() for u in self.NEXORA_OWNER_USER_IDS.split(",") if u.strip())
 
     @property
     def cors_list(self) -> list[str]:
