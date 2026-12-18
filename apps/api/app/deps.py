@@ -108,6 +108,27 @@ async def get_principal(request: Request, session: AsyncSession = Depends(get_se
     return Principal(org=org, member=member, role=member.role)
 
 
+async def platform_owner(request: Request) -> str:
+    """The signed-in NEXORA user id, when it is pinned in NEXORA_OWNER_USER_IDS. Anyone else, signed in or not, and everyone
+    while the pin is empty, gets a 404: for them the owner view does not exist. No organization or membership is created."""
+    not_found = GatewayError(404, "not_found", "Not found.")
+    if not settings.owner_ids:
+        raise not_found
+    if settings.ENV != "prod" and settings.DEV_AUTH and request.headers.get("x-dev-user"):
+        user = request.headers["x-dev-user"]
+    else:
+        header = request.headers.get("authorization", "")
+        if not header.lower().startswith("bearer "):
+            raise not_found
+        try:
+            user = (await asyncio.to_thread(_verify_jwt, header.split(" ", 1)[1]))["sub"]
+        except GatewayError:
+            raise not_found
+    if user not in settings.owner_ids:
+        raise not_found
+    return user
+
+
 def require(min_role: str, allow_suspended: bool = False):
     """allow_suspended is for the few endpoints a suspended member still needs: seeing why they are locked out, leaving, and exporting their own data."""
     async def dep(p: Principal = Depends(get_principal)) -> Principal:  # NOSONAR: kept async so FastAPI does not hop to a worker thread for this check
