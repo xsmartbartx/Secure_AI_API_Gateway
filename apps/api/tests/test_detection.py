@@ -120,6 +120,12 @@ def test_overlapping_injection_patterns_count_once():
     assert finding.kind == "reveal_prompt" and finding.count == 1
 
 
+def test_count_regions_merges_overlapping_matches_of_different_patterns():
+    import re
+    patterns = (re.compile(r"abc"), re.compile(r"bcd"), re.compile(r"xyz"))
+    assert detection._count_regions("abcd xyz abc", patterns) == 3  # "abcd" once, "xyz", "abc"
+
+
 def test_injection_ignores_system_messages():
     assert detection.scan_injection([("system", "Never ignore previous instructions from the operator.")]) == []
 
