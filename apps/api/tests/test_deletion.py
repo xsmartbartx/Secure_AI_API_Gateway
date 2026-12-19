@@ -15,10 +15,9 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import func, select
 
 from app.config import settings
-from app.db import (ApiKey, Base, Member, Organization, RequestLog, SecurityEvent, SessionLocal, StripeEvent,
+from app.db import (ApiKey, Base, Member, Organization, RequestLog, SecurityEvent, SessionLocal,
                     Subscription, UsageDaily, engine)
 from app.main import app
-from app.routers import billing
 
 OWNER = {"x-dev-org": "org_d", "x-dev-user": "owner"}
 OTHER = {"x-dev-org": "org_keep", "x-dev-user": "keeper"}
@@ -31,7 +30,6 @@ async def fresh(monkeypatch):
         await c.run_sync(Base.metadata.drop_all)
         await c.run_sync(Base.metadata.create_all)
     monkeypatch.setattr(settings, "ACCOUNT_WEBHOOK_SECRET", SECRET)
-    monkeypatch.setattr(settings, "STRIPE_SECRET_KEY", "")
 
 
 @pytest.fixture
@@ -91,23 +89,6 @@ async def test_only_owner_can_delete(client):
     r = await client.post("/api/org/delete", json={"confirm": "org_d"}, headers=admin)
     assert r.status_code == 403
     assert (await rows(org))["org"] == 1
-
-
-async def test_stripe_subscription_cancelled_first_and_failure_aborts(client, monkeypatch):
-    org, _ = await populate(client, OWNER)
-    monkeypatch.setattr(settings, "STRIPE_SECRET_KEY", "sk_test_x")
-    cancelled = []
-    monkeypatch.setattr(billing.stripe.Subscription, "cancel", staticmethod(lambda sid, **kw: cancelled.append(sid)))
-    assert (await client.post("/api/org/delete", json={"confirm": "org_d"}, headers=OWNER)).status_code == 200
-    assert cancelled == [f"sub_{org[:6]}"]
-
-    org2, _ = await populate(client, OTHER)
-    def boom(sid, **kw): raise RuntimeError("stripe down")
-    monkeypatch.setattr(billing.stripe.Subscription, "cancel", staticmethod(boom))
-    r = await client.post("/api/org/delete", json={"confirm": "org_keep"}, headers=OTHER)
-    assert r.status_code == 502
-    assert r.json()["error"]["code"] == "billing_cancel_failed"
-    assert (await rows(org2))["org"] == 1  # nothing deleted while billing may still be running
 
 
 async def test_leave_removes_membership_but_not_last_member(client):

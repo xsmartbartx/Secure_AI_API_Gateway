@@ -124,55 +124,115 @@ async def test_playground_logs_without_key(client):
     assert logs[0]["key_id"] is None
 
 
-# ---- billing / webhooks ----
+# ---- billing: plans come from NEXORA Core ----
 import hashlib, hmac, json, time
 from app.config import settings
 
+CORE_SECRET = "core-sync-secret"
+NX_ORG = "org_3JrR6jz7rWgsWOms5NHYU"
+NX = {"x-dev-org": NX_ORG, "x-dev-user": "alice"}
 
-def _signed(payload: dict, secret="whsec_test"):
+
+def _core(payload: dict, secret=CORE_SECRET, ts=None):
     body = json.dumps(payload).encode()
-    t = int(time.time())
+    t = str(ts or int(time.time()))
     sig = hmac.new(secret.encode(), f"{t}.".encode() + body, hashlib.sha256).hexdigest()
-    return body, {"stripe-signature": f"t={t},v1={sig}", "content-type": "application/json"}
+    return body, {"x-nexora-timestamp": t, "x-nexora-signature": sig, "content-type": "application/json"}
 
 
-async def test_webhook_rejects_bad_signature(client, monkeypatch):
-    monkeypatch.setattr(settings, "STRIPE_WEBHOOK_SECRET", "whsec_test")
-    r = await client.post("/webhooks/stripe", content=b"{}", headers={"stripe-signature": "t=1,v1=bad"})
-    assert r.status_code == 400
-    assert r.json()["error"]["code"] == "bad_signature"
+def _plan(plan="starter", as_of=None, org=NX_ORG, **extra):
+    return {"clerk_org_id": org, "product": "gateway", "plan_id": plan, "as_of": as_of or int(time.time()),
+            "current_period_end": None, "complimentary": False, **extra}
 
 
-async def test_webhook_upgrades_plan_and_is_idempotent(client, monkeypatch):
-    monkeypatch.setattr(settings, "STRIPE_WEBHOOK_SECRET", "whsec_test")
-    await make_key(client)
-    me = (await client.get("/api/me", headers=DEV)).json()
-    ev = {"id": "evt_1", "object": "event", "type": "checkout.session.completed", "data": {"object": {
-        "object": "checkout.session", "mode": "subscription", "client_reference_id": me["org"]["id"], "subscription": "sub_1"}}}
-    body, h = _signed(ev)
-    assert (await client.post("/webhooks/stripe", content=body, headers=h)).json() == {"received": True}
-    assert (await client.get("/api/me", headers=DEV)).json()["org"]["quota"] == 1500
-    body, h = _signed(ev)
-    assert (await client.post("/webhooks/stripe", content=body, headers=h)).json()["duplicate"] is True
+async def test_core_push_is_404_until_the_secret_is_set(client, monkeypatch):
+    monkeypatch.setattr(settings, "NEXORA_SYNC_SECRET", "")
+    body, h = _core(_plan())
+    assert (await client.post("/internal/org-plan", content=body, headers=h)).status_code == 404
 
 
-async def test_cancel_downgrades(client, monkeypatch):
-    monkeypatch.setattr(settings, "STRIPE_WEBHOOK_SECRET", "whsec_test")
-    await make_key(client)
-    org_id = (await client.get("/api/me", headers=DEV)).json()["org"]["id"]
-    up = {"id": "evt_a", "object": "event", "type": "checkout.session.completed", "data": {"object": {"object": "checkout.session", "mode": "subscription", "client_reference_id": org_id, "subscription": "sub_1"}}}
-    await client.post("/webhooks/stripe", content=_signed(up)[0], headers=_signed(up)[1])
-    dele = {"id": "evt_b", "object": "event", "type": "customer.subscription.deleted", "data": {"object": {"object": "subscription", "id": "sub_1", "customer": "cus_x", "status": "canceled", "metadata": {"org_id": org_id}}}}
-    b, h = _signed(dele)
-    await client.post("/webhooks/stripe", content=b, headers=h)
-    assert (await client.get("/api/me", headers=DEV)).json()["org"]["quota"] == 100
+async def test_core_push_rejects_bad_or_old_signatures(client, monkeypatch):
+    monkeypatch.setattr(settings, "NEXORA_SYNC_SECRET", CORE_SECRET)
+    body, h = _core(_plan(), secret="wrong")
+    assert (await client.post("/internal/org-plan", content=body, headers=h)).status_code == 401
+    body, h = _core(_plan(), ts=int(time.time()) - 3600)
+    assert (await client.post("/internal/org-plan", content=body, headers=h)).status_code == 401
+    body, h = _core(_plan(plan="platinum"))
+    assert (await client.post("/internal/org-plan", content=body, headers=h)).status_code == 400
 
 
-async def test_checkout_disabled_without_stripe(client, monkeypatch):
-    monkeypatch.setattr(settings, "STRIPE_SECRET_KEY", "")
-    r = await client.post("/api/billing/checkout", headers=DEV)
-    assert r.status_code == 503
-    assert r.json()["error"]["code"] == "billing_disabled"
+async def test_core_push_sets_the_plan_and_ignores_older_updates(client, monkeypatch):
+    monkeypatch.setattr(settings, "NEXORA_SYNC_SECRET", CORE_SECRET)
+    await make_key(client, headers=NX)
+    now = int(time.time())
+    body, h = _core(_plan("pro", as_of=now))
+    assert (await client.post("/internal/org-plan", content=body, headers=h)).json() == {"status": "applied"}
+    me = (await client.get("/api/me", headers=NX)).json()["org"]
+    assert (me["plan"], me["quota"], me["retention_days"]) == ("pro", 12000, 90)
+    body, h = _core(_plan("free", as_of=now - 10))
+    assert (await client.post("/internal/org-plan", content=body, headers=h)).json() == {"status": "stale"}
+    assert (await client.get("/api/me", headers=NX)).json()["org"]["plan"] == "pro"
+    body, h = _core(_plan("free", as_of=now + 1))
+    assert (await client.post("/internal/org-plan", content=body, headers=h)).json() == {"status": "applied"}
+    assert (await client.get("/api/me", headers=NX)).json()["org"]["quota"] == 100
+
+
+async def test_a_plan_bought_before_the_first_visit_applies_on_it(client, monkeypatch):
+    monkeypatch.setattr(settings, "NEXORA_SYNC_SECRET", CORE_SECRET)
+    body, h = _core(_plan("business"))
+    assert (await client.post("/internal/org-plan", content=body, headers=h)).json() == {"status": "pending"}
+    me = (await client.get("/api/me", headers=NX)).json()["org"]
+    assert (me["plan"], me["quota"]) == ("business", 60000)
+
+
+async def test_billing_state_links_to_the_nexora_console(client):
+    b = (await client.get("/api/billing", headers=DEV)).json()
+    assert b["plan"] == "free" and b["manage_url"] == "https://console.onenexora.com/billing"
+
+
+async def test_the_stripe_routes_are_gone(client):
+    for path in ("/api/billing/checkout", "/api/billing/portal", "/webhooks/stripe"):
+        assert (await client.post(path, headers=DEV)).status_code in (404, 405), path
+
+
+async def test_pull_applies_core_list_and_frees_unlisted_orgs(client, monkeypatch):
+    import httpx
+    from app import core_plans
+    monkeypatch.setattr(settings, "NEXORA_SYNC_SECRET", CORE_SECRET)
+    await make_key(client, headers=NX)
+    other = {"x-dev-org": "org_OtherOrganization1", "x-dev-user": "bob"}
+    await make_key(client, headers=other)
+    seen = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["path"], seen["ts"], seen["sig"] = request.url.path, request.headers["x-nexora-timestamp"], request.headers["x-nexora-signature"]
+        return httpx.Response(200, json={"entitlements": [
+            {"org_id": NX_ORG, "product": "gateway", "plan_id": "scale", "current_period_end": None, "complimentary": True},
+            {"org_id": "not-an-org", "plan_id": "pro"}]})
+
+    counts = await core_plans.sync_once(transport=httpx.MockTransport(handler))
+    assert counts["applied"] == 1 and counts["skipped"] == 1
+    assert seen["path"] == core_plans.PULL_PATH
+    assert seen["sig"] == core_plans.sign_pull(CORE_SECRET, int(seen["ts"]))
+    assert (await client.get("/api/me", headers=NX)).json()["org"]["quota"] == 300000
+    assert (await client.get("/api/billing", headers=NX)).json()["complimentary"] is True
+
+    empty = httpx.MockTransport(lambda r: httpx.Response(200, json={"entitlements": []}))
+    time.sleep(1)  # as_of is in whole seconds
+    assert (await core_plans.sync_once(transport=empty))["freed"] == 1
+    assert (await client.get("/api/me", headers=NX)).json()["org"]["plan"] == "free"
+    assert (await client.get("/api/me", headers=other)).json()["org"]["plan"] == "free"
+
+
+async def test_a_core_outage_keeps_the_last_plan(client, monkeypatch):
+    import httpx
+    from app import core_plans
+    monkeypatch.setattr(settings, "NEXORA_SYNC_SECRET", CORE_SECRET)
+    body, h = _core(_plan("pro"))
+    await client.post("/internal/org-plan", content=body, headers=h)
+    down = httpx.MockTransport(lambda r: httpx.Response(503))
+    assert await core_plans.sync_once(transport=down) is None
+    assert (await client.get("/api/me", headers=NX)).json()["org"]["plan"] == "pro"
 
 
 # ---- bugs found by replica-test (written failing first) ----

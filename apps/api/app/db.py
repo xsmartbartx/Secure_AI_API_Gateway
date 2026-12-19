@@ -112,7 +112,21 @@ class SecurityEvent(Base):
     ts: Mapped[dt.datetime] = mapped_column(UTCDateTime(), default=_now)
 
 
+class CorePlan(Base):
+    """The Gateway plan NEXORA Core gave a NEXORA (Clerk) organization. Keyed by that id, not by our organization row, so
+    a plan bought before the organization first opens the Gateway applies when it does (see app.core_plans)."""
+    __tablename__ = "core_plans"
+    external_org_id: Mapped[str] = mapped_column(String, primary_key=True)
+    plan: Mapped[str] = mapped_column(String, default="free")
+    as_of: Mapped[int | None] = mapped_column(BigInteger)  # Core's clock (unix seconds); older updates are ignored
+    current_period_end: Mapped[dt.datetime | None] = mapped_column(UTCDateTime())
+    complimentary: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    updated_at: Mapped[dt.datetime] = mapped_column(UTCDateTime(), default=_now, onupdate=_now)
+
+
 class Subscription(Base):
+    """Legacy: the Gateway's own Stripe subscription, from before billing moved to NEXORA Core. No longer written;
+    kept so existing rows stay readable in data exports."""
     __tablename__ = "subscriptions"
     org_id: Mapped[str] = mapped_column(ForeignKey(ORG_ID, ondelete="CASCADE"), primary_key=True)
     stripe_customer_id: Mapped[str | None] = mapped_column(String, unique=True)
@@ -124,7 +138,7 @@ class Subscription(Base):
 
 
 class StripeEvent(Base):
-    """Webhook idempotency: an event id is processed at most once."""
+    """Legacy: idempotency for the Gateway's former Stripe webhook. No longer written."""
     __tablename__ = "stripe_events"
     id: Mapped[str] = mapped_column(String, primary_key=True)
     received_at: Mapped[dt.datetime] = mapped_column(UTCDateTime(), default=_now)

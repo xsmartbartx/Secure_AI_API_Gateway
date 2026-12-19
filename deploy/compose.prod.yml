@@ -51,9 +51,9 @@ services:
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       ACCOUNT_WEBHOOK_SECRET: ${ACCOUNT_WEBHOOK_SECRET:-}
-      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
-      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
-      STRIPE_PRICE_STARTER: ${STRIPE_PRICE_STARTER:-}
+      # Plans come from NEXORA Core (push to /internal/org-plan + hourly pull). Same value as Core's GATEWAY_SYNC_SECRET.
+      NEXORA_SYNC_SECRET: ${NEXORA_SYNC_SECRET:-}
+      NEXORA_API_URL: ${NEXORA_API_URL:-https://api.onenexora.com}
       RESEND_API_KEY: ${RESEND_API_KEY:-}
       ALERT_FROM_EMAIL: ${ALERT_FROM_EMAIL:-}
     depends_on:

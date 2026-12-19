@@ -8,7 +8,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
-from app.db import ApiKey, Member, Organization, get_session
+from app.core_plans import plan_for_new_org
+from app.db import ApiKey, CorePlan, Member, Organization, get_session
 from app.errors import GatewayError
 from app.keys import PREFIX, hash_key
 
@@ -99,8 +100,13 @@ async def get_principal(request: Request, session: AsyncSession = Depends(get_se
         ext_org, role = _org_and_role(claims)
         ext_user, email = claims["sub"], claims.get("email", "")
 
-    org = await _get_or_create(session, select(Organization).where(Organization.external_org_id == ext_org),
-                               lambda: Organization(external_org_id=ext_org, name=ext_org, monthly_call_quota=settings.FREE_MONTHLY_QUOTA))
+    org_query = select(Organization).where(Organization.external_org_id == ext_org)
+    org = (await session.execute(org_query)).scalar_one_or_none()
+    if org is None:  # a plan bought in the NEXORA Console before this organization first opened the Gateway applies now
+        plan, quota = plan_for_new_org(await session.get(CorePlan, ext_org))
+        org = await _get_or_create(session, org_query, lambda: Organization(
+            external_org_id=ext_org, name=ext_org, plan=plan,
+            monthly_call_quota=settings.FREE_MONTHLY_QUOTA if plan == "free" else quota))
     first = (await session.execute(select(Member.id).where(Member.org_id == org.id).limit(1))).first() is None
     member = await _get_or_create(session, select(Member).where(Member.org_id == org.id, Member.external_user_id == ext_user),
                                   lambda: Member(org_id=org.id, external_user_id=ext_user, email=email, role="owner" if first else role))

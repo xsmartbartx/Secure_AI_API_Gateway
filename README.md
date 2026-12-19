@@ -3,7 +3,7 @@
 A hosted, governed entry point for AI model calls: one key, authentication, rate limits, monthly quota, and an audit log, with a dashboard. Standalone product of the NEXORA platform (gateway.onenexora.com).
 
 ```
-apps/api   FastAPI data plane (/v1/chat, /v1/chat/completions) + control plane (/api/*) + Stripe webhook
+apps/api   FastAPI data plane (/v1/chat, /v1/chat/completions) + control plane (/api/*) + NEXORA Core plan sync
 apps/web   Next.js dashboard and marketing site
 docs/legacy  earlier Kong/Kubernetes/DeepSeek experiments (unused)
 replica/   product planning: recon, architecture, schema, design tokens, test plan, parity, launch
@@ -41,7 +41,7 @@ curl http://localhost:8000/v1/chat \
 `POST /v1/chat/completions` accepts the same body and answers in OpenAI shape. Errors: `{"error":{"code","message","request_id"}}`.
 
 ## Status
-Beta. Built: hashed keys, rate limit, quota, logs, playground, billing (Stripe test mode, code only), dashboard. Streaming: add `"stream": true` to get Server-Sent Events of OpenAI-style chunks ending in `data: [DONE]`. Not built: machine-learning detection, custom detection rules, SIEM export and webhooks, routing and fallback across providers. SSO (NEXORA account login) is built but not yet verified against the live account. See `replica/backend.md` and `replica/parity.md`.
-Production needs: Postgres (`alembic upgrade head`), Redis, NEXORA SSO JWKS, Stripe keys. See `.env.example`.
+Beta. Built: hashed keys, rate limit, quota, logs, playground, plans bought in the NEXORA Console and synced from NEXORA Core (push + hourly pull), dashboard. Streaming: add `"stream": true` to get Server-Sent Events of OpenAI-style chunks ending in `data: [DONE]`. Not built: machine-learning detection, custom detection rules, SIEM export and webhooks, routing and fallback across providers. SSO (NEXORA account login) is built but not yet verified against the live account. See `replica/backend.md` and `replica/parity.md`.
+Production needs: Postgres (`alembic upgrade head`), Redis, NEXORA SSO JWKS, `NEXORA_SYNC_SECRET` (shared with Core). See `.env.example`.
 
 MIT License.

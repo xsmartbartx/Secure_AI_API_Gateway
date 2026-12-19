@@ -6,12 +6,12 @@ export const metadata: Metadata = { title: 'Data handling' }
 const rows = [
   ['Gateway API keys', 'A SHA-256 hash, the first characters of the key, and the last four. The full key is shown once at creation.', 'Until you revoke the key'],
   ['Prompts and responses', 'Not stored. A hash of the prompt is kept so repeated requests can be recognized.', 'Prompt text is never written'],
-  ['Request log', 'Time, model, provider, token counts, latency, status, decision, request ID.', 'Free 7 days, Starter 30 days, deleted within a day after that'],
+  ['Request log', 'Time, model, provider, token counts, latency, status, decision, request ID.', 'Free 7 days, Starter 30, Pro and Business 90, Scale 365; deleted within a day after that'],
   ['Daily usage counts', 'Calls, blocked, errors and token counts per day, key and model. No content, no prompts.', 'Until you delete the organization'],
   ['Detection findings', 'If you turn on sensitive-data or prompt-injection checks, each finding is recorded as a kind and a count (for example "payment card number x1"). The text that matched is never stored. In mask mode the provider receives placeholders instead of the data.', 'With the request log: free 7 days, Starter 30'],
   ['Provider keys you add', 'Checked with the provider, then encrypted at rest (AES-256-GCM). Never returned by the API or shown again, only the last four characters. Without one, calls use the shared key NEXORA configures.', 'Until you remove the key or delete the organization'],
   ['Account and organization', 'Managed by NEXORA account. Gateway stores an organization ID, member roles and, when your account provides it, the email of each member.', 'Until the organization or the account is deleted'],
-  ['Billing records', 'Held by our payment provider (Stripe) as required for accounting. Gateway keeps only Stripe reference IDs.', 'As required by accounting law'],
+  ['Billing records', 'Held by NEXORA, where plans are bought (console.onenexora.com), and its payment provider (Stripe). Gateway keeps only the plan name.', 'As required by accounting law'],
 ]
 export default function DataHandling() {
   return <MarketingShell><Section>

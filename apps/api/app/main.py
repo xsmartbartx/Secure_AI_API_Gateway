@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
 from app.db import init_db
+from app.core_plans import sync_loop
 from app.retention import retention_loop
 from app.errors import GatewayError, envelope, gateway_error_handler
 from app.routers import account, billing, control, data, export, policies, providers as provider_routes, team
@@ -25,8 +26,6 @@ def check_production_settings() -> None:
         raise RuntimeError("ENV=prod requires CREDENTIAL_ENCRYPTION_KEY")
     if not settings.REDIS_URL:
         raise RuntimeError("ENV=prod requires REDIS_URL for shared rate limits")
-    if settings.STRIPE_SECRET_KEY and not settings.STRIPE_WEBHOOK_SECRET:
-        raise RuntimeError("ENV=prod with Stripe enabled requires STRIPE_WEBHOOK_SECRET (an empty secret makes forged webhooks verifiable)")
 
 
 @asynccontextmanager
@@ -35,9 +34,11 @@ async def lifespan(_: FastAPI):
         check_production_settings()
     else:
         await init_db()
-    task = asyncio.create_task(retention_loop()) if settings.RETENTION_JOB_ENABLED else None
+    tasks = [asyncio.create_task(retention_loop())] if settings.RETENTION_JOB_ENABLED else []
+    if settings.NEXORA_SYNC_SECRET:
+        tasks.append(asyncio.create_task(sync_loop()))
     yield
-    if task:
+    for task in tasks:
         task.cancel()
 
 

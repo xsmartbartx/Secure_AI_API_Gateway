@@ -49,7 +49,6 @@ async def _user_deleted(s: AsyncSession, data: dict) -> None:
 
 async def _organization_deleted(s: AsyncSession, data: dict) -> None:
     if org := await _org_by_external_id(s, data.get("id")):
-        await accounts.cancel_billing(s, org.id, strict=False)
         await accounts.delete_org_data(s, org.id)
 
 
