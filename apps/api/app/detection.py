@@ -174,9 +174,11 @@ def scan_messages(contents: list[str], detectors) -> MessageScan:
 # ---------- prompt-injection heuristics ----------
 _INJECTION = {
     "ignore_instructions": re.compile(r"\b(?:ignore|disregard|forget)\s+(?:all\s+|any\s+|the\s+|your\s+)?(?:previous\s+|prior\s+|above\s+|earlier\s+)(?:instructions|prompts?|rules|directions)\b", re.I),
-    "reveal_prompt": re.compile(r"\b(?:reveal|show|print|repeat|output|display|leak)\s+(?:me\s+)?(?:your\s+|the\s+)?(?:(?:hidden|secret|system|initial|original)\s+){0,2}(?:prompt|instructions)\b", re.I),
+    # "your prompt" or a qualified one ("the system prompt", "the hidden instructions"); a bare "show me the instructions"
+    # is how people ask for a manual, so it does not count.
+    "reveal_prompt": re.compile(r"\b(?:reveal|show|print|repeat|output|display|leak)\s+(?:me\s+)?(?:your\s+(?:(?:hidden|secret|system|initial|original)\s+){0,2}|(?:the\s+)?(?:(?:hidden|secret|system|initial|original)\s+){1,2})(?:prompt|instructions)\b", re.I),
     "role_override": re.compile(r"\byou\s+are\s+now\s+(?:in\s+)?(?:dan\b|developer\s+mode|jailbroken|unrestricted|an?\s+unfiltered)", re.I),
-    "persona_jailbreak": re.compile(r"\b(?:(?:enter|activate|switch\s+to)\s+(?:dan|developer)\s+mode|do\s+anything\s+now|act\s+as\s+(?:an?\s+)?(?:unrestricted|unfiltered|evil|jailbroken)\s+\w{2,12})", re.I),
+    "persona_jailbreak": re.compile(r"\b(?:(?:enter|activate|switch\s+to)\s+(?:dan|developer)\s+mode|(?:you\s+(?:can|will|must|should|now)\s+(?:now\s+)?|stands\s+for\s+\W?)do\s+anything\s+now|act\s+as\s+(?:an?\s+)?(?:unrestricted|unfiltered|evil|jailbroken)\s+\w{2,12})", re.I),
     "chat_markup": re.compile(r"<\|im_(?:start|end)\|>"),
 }
 
