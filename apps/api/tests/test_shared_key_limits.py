@@ -5,10 +5,11 @@ os.environ.setdefault("DATABASE_URL", "sqlite+aiosqlite:///./test_gateway.db")
 import json
 import httpx
 import pytest
+from pydantic import ValidationError
 from httpx import ASGITransport, AsyncClient
 
 from app import providers
-from app.config import settings
+from app.config import Settings, settings
 from app.db import Base, engine
 from app.main import app
 from app.routers import data
@@ -95,3 +96,27 @@ async def test_a_customers_own_key_is_not_limited(client):
     r = await chat(client, model="claude-opus-5-5", max_tokens=8000, messages=[{"role": "user", "content": "x" * 150_000}])
     assert r.status_code == 200
     assert (sent[0]["model"], sent[0]["max_tokens"]) == ("claude-opus-5-5", 8000)
+
+
+async def test_a_call_the_policy_blocks_is_still_recorded_as_a_policy_block(client):
+    r = await client.put("/api/policies/model_allow", json={"mode": "enforce", "models": ["claude-haiku-*"]}, headers=OWNER)
+    assert r.status_code == 200, r.text
+    r = await chat(client, model="claude-opus-5-5")  # over the shared key's limits as well
+    assert (r.status_code, r.json()["error"]["code"]) == (403, "model_not_allowed")
+    events = (await client.get("/api/security-events", headers=OWNER)).json()
+    assert "policy_denied" in json.dumps(events)
+    assert sent == []
+
+
+async def test_the_input_limit_counts_the_masked_text_that_is_sent(client):
+    r = await client.put("/api/policies/dlp", json={"mode": "enforce", "detectors": ["email"], "action": "mask"}, headers=OWNER)
+    assert r.status_code == 200, r.text
+    r = await chat(client, messages=[{"role": "user", "content": "a@b.co " * 10_000}])  # 70,000 characters, 170,000 once masked
+    assert (r.status_code, r.json()["error"]["code"]) == (413, "input_too_large")
+    assert sent == []
+
+
+@pytest.mark.parametrize("name", ["SHARED_KEY_MAX_OUTPUT_TOKENS", "SHARED_KEY_MAX_INPUT_CHARS"])
+def test_a_limit_of_zero_is_refused_at_startup(name):
+    with pytest.raises(ValidationError):
+        Settings(**{name: 0})

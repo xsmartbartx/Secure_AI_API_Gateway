@@ -164,8 +164,6 @@ async def _preflight(request: Request, body: UnifiedChatRequest, key: ApiKey, se
             raise early
     provider, credential, conn_id = await _resolve_upstream(session, key.org_id, body)
     body.model = body.model or DEFAULT_MODEL[provider]  # the effective model is what the policy judges
-    if credential is None and provider != "mock":
-        _limit_shared_key_call(provider, body)
     policies = await policy.load_policies(session, key.org_id)
     model_verdict = policy.check_model(policies, body.model)
     content = policy.check_content(policies, [(m.role, m.content) for m in body.messages])
@@ -181,6 +179,9 @@ async def _preflight(request: Request, body: UnifiedChatRequest, key: ApiKey, se
                                      GatewayError(403, "model_not_allowed", f"The model '{body.model}' is not allowed by your organization's policy."))
     if content.action == "block":
         raise await _block_by_policy(session, entry, content.events, GatewayError(403, "policy_violation", content.message), content.score)
+    # after the policy, so a call it blocks is still recorded, and on the masked text, because that is what the shared key pays for
+    if credential is None and provider != "mock":
+        _limit_shared_key_call(provider, body)
     flagged = model_verdict.action == "flag" or content.action == "flag"
     events = _model_events(model_verdict, body.model, "flagged") + content.events
     used = await _reserve(session, key, org, entry, events)
