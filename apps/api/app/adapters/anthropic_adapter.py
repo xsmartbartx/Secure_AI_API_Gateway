@@ -53,7 +53,14 @@ class AnthropicAdapter(BaseProviderAdapter):
         """Anthropic takes the system prompt separately from the conversation."""
         system = next((m.content for m in reversed(request.messages) if m.role == "system"), None)
         payload = {"model": request.model, "messages": [{"role": m.role, "content": m.content} for m in request.messages if m.role != "system"],
-                   "max_tokens": request.max_tokens or 1024, "temperature": request.temperature}
+                   "max_tokens": request.max_tokens or 1024}
+        # Current Claude models answer 400 to any temperature but their default, so the schema's own 0.7 must not be sent for
+        # a caller who never asked for one.
+        if "temperature" in request.model_fields_set and request.temperature is not None:
+            payload["temperature"] = request.temperature
+        # Claude Haiku 5.x thinks unless told not to, and thinking is taken out of max_tokens: a short answer could come back empty.
+        if (request.model or "").startswith("claude-haiku-5"):
+            payload["thinking"] = {"type": "disabled"}
         if system:
             payload["system"] = system
         if stream:

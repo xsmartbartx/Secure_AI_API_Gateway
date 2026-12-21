@@ -40,7 +40,7 @@ export default function Providers() {
   }
 
   return <>
-    <PageHeader title="Providers" description="Use your own model-provider API key. Calls use your default key; with none, Gateway uses the shared provider NEXORA configures." />
+    <PageHeader title="Providers" description="Use your own model-provider API key. Calls use your default key; with none, Gateway uses the shared provider NEXORA configures, which allows only selected models and limits request size." />
     {msg && <p role="alert" className="mb-4 text-sm text-danger">{msg}</p>}
 
     {canEdit && <Card className="mb-6 p-4">

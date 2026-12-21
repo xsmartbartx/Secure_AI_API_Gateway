@@ -1,3 +1,4 @@
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -9,6 +10,11 @@ class Settings(BaseSettings):
     # Upstream provider credentials (platform default; per-org vault comes later)
     ANTHROPIC_API_KEY: str = ""
     OPENAI_API_KEY: str = ""
+    # Limits on calls made with the shared keys above. NEXORA pays for those tokens while a plan is priced per call, so the
+    # caller may not pick any model or size. Calls on a customer's own provider key are never limited by these.
+    SHARED_KEY_MODELS: str = ""  # comma-separated; empty = only each provider's default model
+    SHARED_KEY_MAX_OUTPUT_TOKENS: int = Field(1024, gt=0)
+    SHARED_KEY_MAX_INPUT_CHARS: int = Field(100_000, gt=0)
     # In dev with no upstream key, answer from a built-in mock so the full loop is testable
     ALLOW_MOCK_UPSTREAM: bool = True
     MOCK_PROVIDER_CHECK: bool = False  # dev/e2e: accept provider keys without calling the provider (keys containing "bad" are rejected); ignored in prod
@@ -52,6 +58,10 @@ class Settings(BaseSettings):
     @property
     def owner_ids(self) -> frozenset[str]:
         return frozenset(u.strip() for u in self.NEXORA_OWNER_USER_IDS.split(",") if u.strip())
+
+    @property
+    def shared_key_models(self) -> frozenset[str]:
+        return frozenset(m.strip() for m in self.SHARED_KEY_MODELS.split(",") if m.strip())
 
     @property
     def cors_list(self) -> list[str]:
