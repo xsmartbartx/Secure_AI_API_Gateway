@@ -8,7 +8,7 @@ os.environ["OPENAI_API_KEY"] = ""
 import pytest
 from httpx import ASGITransport, AsyncClient
 
-from app.db import Base, engine
+from app.db import Base, Organization, SessionLocal, engine
 from app.main import app
 
 DEV = {"x-dev-org": "org_a", "x-dev-user": "alice"}
@@ -125,7 +125,8 @@ async def test_playground_logs_without_key(client):
 
 
 # ---- billing: plans come from NEXORA Core ----
-import hashlib, hmac, json, time
+import asyncio, hashlib, hmac, json, time
+from sqlalchemy import select
 from app.config import settings
 
 CORE_SECRET = "core-sync-secret"
@@ -222,6 +223,79 @@ async def test_pull_applies_core_list_and_frees_unlisted_orgs(client, monkeypatc
     assert (await core_plans.sync_once(transport=empty))["freed"] == 1
     assert (await client.get("/api/me", headers=NX)).json()["org"]["plan"] == "free"
     assert (await client.get("/api/me", headers=other)).json()["org"]["plan"] == "free"
+
+
+async def _pull(entitlements):
+    import httpx
+    from app import core_plans
+    return await core_plans.sync_once(transport=httpx.MockTransport(lambda r: httpx.Response(200, json={"entitlements": entitlements})))
+
+
+async def test_core_push_refuses_malformed_and_oversized_bodies(client, monkeypatch):
+    monkeypatch.setattr(settings, "NEXORA_SYNC_SECRET", CORE_SECRET)
+    no_as_of = {k: v for k, v in _plan().items() if k != "as_of"}  # would erase the version older updates are checked against
+    for payload in (_plan(plan=["pro"]), no_as_of, [1]):
+        body, h = _core(payload)
+        assert (await client.post("/internal/org-plan", content=body, headers=h)).status_code == 400, payload
+    read = 0
+
+    async def endless():
+        nonlocal read
+        for _ in range(100):
+            read += 1
+            yield b"x" * 1000
+    assert (await client.post("/internal/org-plan", content=endless(), headers=_core(_plan())[1])).status_code == 401
+
+
+async def test_pull_keeps_the_plan_of_an_org_listed_with_unusable_values(client, monkeypatch):
+    monkeypatch.setattr(settings, "NEXORA_SYNC_SECRET", CORE_SECRET)
+    await make_key(client, headers=NX)
+    body, h = _core(_plan("pro", as_of=int(time.time()) - 60))
+    await client.post("/internal/org-plan", content=body, headers=h)
+    assert (await _pull([{"org_id": NX_ORG, "plan_id": "platinum"}]))["freed"] == 0
+    assert await _pull(["not an entry"]) is None  # refused as a whole: it could stand for any organization
+    assert await _pull([{"plan_id": "pro"}]) is None
+    assert (await client.get("/api/me", headers=NX)).json()["org"]["plan"] == "pro"
+
+
+async def test_pull_frees_a_plan_that_predates_core_billing(client, monkeypatch):
+    monkeypatch.setattr(settings, "NEXORA_SYNC_SECRET", CORE_SECRET)
+    await make_key(client, headers=NX)
+    async with SessionLocal() as s:  # a Starter from the Gateway's own Stripe days: no core_plans row
+        org = (await s.execute(select(Organization))).scalar_one()
+        org.plan, org.monthly_call_quota = "starter", 1500
+        await s.commit()
+    assert (await _pull([]))["freed"] == 1
+    me = (await client.get("/api/me", headers=NX)).json()["org"]
+    assert (me["plan"], me["quota"]) == ("free", 100)
+
+
+async def test_the_free_quota_setting_applies_to_synced_orgs_too(client, monkeypatch):
+    monkeypatch.setattr(settings, "NEXORA_SYNC_SECRET", CORE_SECRET)
+    monkeypatch.setattr(settings, "FREE_MONTHLY_QUOTA", 500)
+    assert (await client.get("/api/me", headers=NX)).json()["org"]["quota"] == 500
+    body, h = _core(_plan("free"))
+    await client.post("/internal/org-plan", content=body, headers=h)
+    assert (await client.get("/api/me", headers=NX)).json()["org"]["quota"] == 500
+
+
+async def test_a_push_during_the_first_visit_is_not_lost(client, monkeypatch):
+    monkeypatch.setattr(settings, "NEXORA_SYNC_SECRET", CORE_SECRET)
+    for i in range(10):
+        org = f"org_FirstVisitRace{i}"
+        body, h = _core(_plan("pro", org=org))
+        who = {"x-dev-org": org, "x-dev-user": "alice"}
+        await asyncio.gather(client.get("/api/me", headers=who), client.post("/internal/org-plan", content=body, headers=h))
+        assert (await client.get("/api/me", headers=who)).json()["org"]["plan"] == "pro"
+
+
+async def test_concurrent_pushes_end_on_the_newest(client, monkeypatch):
+    monkeypatch.setattr(settings, "NEXORA_SYNC_SECRET", CORE_SECRET)
+    await make_key(client, headers=NX)
+    now = int(time.time())
+    pushes = [_core(_plan("scale" if i == 9 else "starter", as_of=now + i)) for i in range(10)]
+    await asyncio.gather(*(client.post("/internal/org-plan", content=b, headers=h) for b, h in reversed(pushes)))
+    assert (await client.get("/api/me", headers=NX)).json()["org"]["plan"] == "scale"
 
 
 async def test_a_core_outage_keeps_the_last_plan(client, monkeypatch):

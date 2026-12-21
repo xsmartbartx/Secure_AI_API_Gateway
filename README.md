@@ -17,7 +17,7 @@ replica/   product planning: recon, architecture, schema, design tokens, test pl
 # terminal 2: the web app (also from the repository root)
 (cd apps/web && npm install && npm run dev)           # http://localhost:3000 (uses .env.local, see .env.example)
 ```
-Tests: `cd apps/api && .venv/bin/python -m pytest -q` (212 tests; Redis limiter tests also run with `REDIS_TEST_URL`).
+Tests: `cd apps/api && .venv/bin/python -m pytest -q` (Redis limiter tests also run with `REDIS_TEST_URL`).
 Tests against real services (optional, skipped when unset):
 ```bash
 # Redis limiter tests: any throwaway Redis

@@ -28,15 +28,25 @@ async def billing_state(p: Principal = Depends(require("viewer")), s: AsyncSessi
             "manage_url": f"{settings.NEXORA_CONSOLE_URL.rstrip('/')}/billing"}
 
 
+async def _small_body(request: Request) -> bytes | None:
+    """The body, or None once it exceeds MAX_BODY: an unsigned caller must not make us buffer more than that."""
+    body = b""
+    async for chunk in request.stream():
+        body += chunk
+        if len(body) > MAX_BODY:
+            return None
+    return body
+
+
 @router.post("/internal/org-plan", include_in_schema=False)
 async def core_org_plan(request: Request, s: AsyncSession = Depends(get_session)):
     """Signed by NEXORA Core, not a user session. 404 until NEXORA_SYNC_SECRET is set. Idempotent."""
     secret = settings.NEXORA_SYNC_SECRET
     if not secret:
         raise GatewayError(404, "not_found", "Not found.")
-    body = await request.body()
-    if len(body) > MAX_BODY or not verify(secret, request.headers.get("x-nexora-timestamp"),
-                                          request.headers.get("x-nexora-signature"), body):
+    body = await _small_body(request)
+    if body is None or not verify(secret, request.headers.get("x-nexora-timestamp"),
+                                  request.headers.get("x-nexora-signature"), body):
         raise GatewayError(401, "bad_signature", "Invalid signature.")
     try:
         doc = json.loads(body)

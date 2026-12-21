@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db import ApiKey, Member, Organization, OwnerAuditEvent, ProviderConnection, RequestLog, Subscription, UsageDaily, get_session
+from app.db import ApiKey, CorePlan, Member, Organization, OwnerAuditEvent, ProviderConnection, RequestLog, UsageDaily, get_session
 from app.deps import platform_owner
 from app.errors import GatewayError
 from app.usage import billable_this_month, usage_rows, utc_midnight
@@ -70,12 +70,13 @@ async def org(org_id: str, owner: str = Depends(platform_owner), s: AsyncSession
     members = (await s.execute(select(Member).where(Member.org_id == o.id).order_by(Member.created_at))).scalars().all()
     keys = (await s.execute(select(ApiKey).where(ApiKey.org_id == o.id).order_by(ApiKey.created_at.desc()))).scalars().all()
     providers = (await s.execute(select(ProviderConnection).where(ProviderConnection.org_id == o.id))).scalars().all()
-    sub = await s.get(Subscription, o.id)
+    core = await s.get(CorePlan, o.external_org_id) if o.external_org_id else None
     await _record(s, owner, "org", o.id)
     return {
         "org": {"id": o.id, "name": o.name, "external_org_id": o.external_org_id, "plan": o.plan, "quota": o.monthly_call_quota,
                 "created_at": _iso(o.created_at)},
-        "subscription": {"plan": sub.plan, "status": sub.status, "current_period_end": _iso(sub.current_period_end)} if sub else None,
+        "subscription": {"plan": core.plan, "status": "complimentary" if core.complimentary else "active",
+                         "current_period_end": _iso(core.current_period_end)} if core and core.plan != "free" else None,
         "usage_30d": {f: sum(v[f] for v in usage.values()) for f in ("calls", "blocked", "errors", "tokens_in", "tokens_out")},
         "used_this_month": await billable_this_month(o.id, s=s),
         "members": [{"email": m.email, "role": m.role, "status": m.status, "created_at": _iso(m.created_at)} for m in members],

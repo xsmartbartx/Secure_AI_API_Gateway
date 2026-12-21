@@ -11,7 +11,7 @@ const rows = [
   ['Detection findings', 'If you turn on sensitive-data or prompt-injection checks, each finding is recorded as a kind and a count (for example "payment card number x1"). The text that matched is never stored. In mask mode the provider receives placeholders instead of the data.', 'With the request log: free 7 days, Starter 30'],
   ['Provider keys you add', 'Checked with the provider, then encrypted at rest (AES-256-GCM). Never returned by the API or shown again, only the last four characters. Without one, calls use the shared key NEXORA configures.', 'Until you remove the key or delete the organization'],
   ['Account and organization', 'Managed by NEXORA account. Gateway stores an organization ID, member roles and, when your account provides it, the email of each member.', 'Until the organization or the account is deleted'],
-  ['Billing records', 'Held by NEXORA, where plans are bought (console.onenexora.com), and its payment provider (Stripe). Gateway keeps only the plan name.', 'As required by accounting law'],
+  ['Billing records', 'Held by NEXORA, where plans are bought (console.onenexora.com), and its payment provider (Stripe). Gateway keeps the plan, when its paid period ends and whether it is complimentary. An organization that paid in Gateway before plans moved to NEXORA also keeps its Stripe reference IDs here.', 'As required by accounting law'],
 ]
 export default function DataHandling() {
   return <MarketingShell><Section>
@@ -24,7 +24,7 @@ export default function DataHandling() {
     <h2 className="mt-12 text-[28px] font-semibold leading-[34px]">Your data, on request</h2>
     <p className="mt-2 max-w-prose text-text-muted">Admins can download everything Gateway stores about the organization as JSON from Settings, and any member can download their own record. No support ticket needed.</p>
     <h2 className="mt-12 text-[28px] font-semibold leading-[34px]">Deleting your data</h2>
-    <p className="mt-2 max-w-prose text-text-muted">An owner can delete the organization from Settings. That removes keys, logs, usage counts and members, and cancels the subscription first. If your NEXORA account or organization is deleted, Gateway removes the matching data automatically.</p>
+    <p className="mt-2 max-w-prose text-text-muted">An owner can delete the organization from Settings. That removes keys, logs, usage counts and members. A paid plan belongs to the NEXORA organization and is cancelled in the NEXORA Console. If your NEXORA account or organization is deleted, Gateway removes the matching data automatically.</p>
     <h2 className="mt-12 text-[28px] font-semibold leading-[34px]">Processors</h2>
     <p className="mt-2 max-w-prose text-text-muted">This list will name every service that handles your data (hosting, database, payments, and your model provider) before general availability. It is a draft until then.</p>
   </Section></MarketingShell>

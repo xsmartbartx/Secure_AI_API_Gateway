@@ -4,7 +4,7 @@ Billing moved to NEXORA Core (NEXORA ADR-0021). The legacy `subscriptions` and `
 place, unwritten, so existing rows stay readable.
 
 Revision ID: 9e1c0a7b5d21
-Revises: 833e130fc835
+Revises: 9f3c2a71b5d4
 Create Date: 2026-12-18 10:00:00.000000
 
 """
@@ -16,7 +16,7 @@ import sqlalchemy as sa
 
 # revision identifiers, used by Alembic.
 revision: str = '9e1c0a7b5d21'
-down_revision: str | Sequence[str] | None = '833e130fc835'
+down_revision: str | Sequence[str] | None = '9f3c2a71b5d4'
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

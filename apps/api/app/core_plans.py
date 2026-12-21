@@ -10,6 +10,7 @@ ADR-0021). Two paths keep the Gateway in step, both signed with the shared `NEXO
 
 A plan is stored per NEXORA (Clerk) organization id in `core_plans`, so a plan for an organization that has not
 opened the Gateway yet applies the moment it does. An update older (`as_of`) than one already applied is ignored.
+Empty secret: both paths are off and organizations keep the plan they have.
 """
 
 from __future__ import annotations
@@ -28,7 +29,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
-from app.db import CorePlan, Organization, SessionLocal
+from app.db import CorePlan, Organization, SessionLocal, lock_external_org
 from app.plans import PLANS, quota_for
 
 log = logging.getLogger("gateway.core_plans")
@@ -60,20 +61,21 @@ def _seconds(value: object) -> bool:
 
 
 def valid(org_id: object, plan_id: object, as_of: object, period_end: object, complimentary: object) -> bool:
-    return (isinstance(org_id, str) and bool(ORG_ID.match(org_id)) and plan_id in PLANS
-            and _seconds(as_of) and _seconds(period_end) and isinstance(complimentary, bool))
+    return (isinstance(org_id, str) and bool(ORG_ID.match(org_id)) and isinstance(plan_id, str) and plan_id in PLANS
+            and as_of is not None and _seconds(as_of) and _seconds(period_end) and isinstance(complimentary, bool))
 
 
 def _to_dt(seconds: int | None) -> dt.datetime | None:
     return dt.datetime.fromtimestamp(seconds, dt.timezone.utc) if seconds else None
 
 
-async def apply_core_plan(s: AsyncSession, org_id: str, plan_id: str, *, as_of: int | None,
+async def apply_core_plan(s: AsyncSession, org_id: str, plan_id: str, *, as_of: int,
                           current_period_end: int | None = None, complimentary: bool = False) -> str:
     """Store the plan Core gave `org_id` and apply it to the organization if it exists.
-    Returns "applied", "pending" (no Gateway organization yet) or "stale" (an newer update was already applied)."""
-    row = await s.get(CorePlan, org_id)
-    if row is not None and as_of is not None and row.as_of is not None and as_of < row.as_of:
+    Returns "applied", "pending" (no Gateway organization yet) or "stale" (a newer update was already applied)."""
+    await lock_external_org(s, org_id)
+    row = await s.get(CorePlan, org_id, populate_existing=True)  # re-read under the lock
+    if row is not None and row.as_of is not None and as_of < row.as_of:
         return "stale"
     if row is None:
         row = CorePlan(external_org_id=org_id)
@@ -88,21 +90,22 @@ async def apply_core_plan(s: AsyncSession, org_id: str, plan_id: str, *, as_of: 
 
 
 async def apply_core_plan_list(s: AsyncSession, entitlements: list[dict[str, Any]], *, as_of: int) -> dict[str, int]:
-    """Apply Core's full list. Every organization with a stored Core plan that Core no longer lists goes to Free."""
+    """Apply Core's full list. An organization with a paid plan here that Core does not list goes to Free, also when that
+    plan predates Core billing. One that Core lists with values we cannot use keeps the plan it has."""
     counts = {"applied": 0, "pending": 0, "stale": 0, "freed": 0, "skipped": 0}
-    listed: set[str] = set()
+    listed = {e["org_id"] for e in entitlements}
     for e in entitlements:
-        org_id, plan_id = e.get("org_id"), e.get("plan_id")
+        org_id, plan_id = e["org_id"], e.get("plan_id")
         end, comp = e.get("current_period_end"), e.get("complimentary", False)
         if not valid(org_id, plan_id, as_of, end, comp):
             counts["skipped"] += 1
             continue
-        listed.add(org_id)
         counts[await apply_core_plan(s, org_id, plan_id, as_of=as_of, current_period_end=end, complimentary=comp)] += 1
-    for row in (await s.execute(select(CorePlan).where(CorePlan.plan != "free"))).scalars().all():
-        if row.external_org_id not in listed:
-            if await apply_core_plan(s, row.external_org_id, "free", as_of=as_of) != "stale":
-                counts["freed"] += 1
+    paid = set((await s.execute(select(CorePlan.external_org_id).where(CorePlan.plan != "free"))).scalars())
+    paid |= set((await s.execute(select(Organization.external_org_id).where(Organization.plan != "free", Organization.external_org_id.is_not(None)))).scalars())
+    for org_id in paid - listed:
+        if await apply_core_plan(s, org_id, "free", as_of=as_of) != "stale":
+            counts["freed"] += 1
     return counts
 
 
@@ -130,9 +133,10 @@ async def fetch_core_plans(secret: str, api_url: str, *, now: int | None = None,
         entitlements = resp.json()["entitlements"]
     except (ValueError, KeyError, TypeError) as exc:
         raise CorePullError("NEXORA Core sent an unexpected body") from exc
-    if not isinstance(entitlements, list):
+    # an entry we cannot tie to an organization would make that organization look unlisted, so the whole answer is refused
+    if not isinstance(entitlements, list) or not all(isinstance(e, dict) and isinstance(e.get("org_id"), str) for e in entitlements):
         raise CorePullError("NEXORA Core sent an unexpected body")
-    return [e for e in entitlements if isinstance(e, dict)]
+    return entitlements
 
 
 async def sync_once(transport: httpx.AsyncBaseTransport | None = None) -> dict[str, int] | None:

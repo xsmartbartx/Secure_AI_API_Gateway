@@ -26,7 +26,8 @@ class Settings(BaseSettings):
     REDIS_URL: str = ""  # empty = in-memory limiter (dev/tests only)
 
     # Plans are bought in the NEXORA Console; NEXORA Core pushes them to /internal/org-plan and the Gateway pulls them
-    # every CORE_PLAN_SYNC_MINUTES (app.core_plans). Shared with Core's GATEWAY_SYNC_SECRET. Empty = everyone is on Free.
+    # every CORE_PLAN_SYNC_MINUTES (app.core_plans). Shared with Core's GATEWAY_SYNC_SECRET. Empty = no sync:
+    # organizations keep the plan they have and new ones start on Free.
     NEXORA_SYNC_SECRET: str = ""
     NEXORA_API_URL: str = "https://api.onenexora.com"
     NEXORA_CONSOLE_URL: str = "https://console.onenexora.com"

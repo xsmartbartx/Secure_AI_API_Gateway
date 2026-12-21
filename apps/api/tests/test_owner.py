@@ -4,6 +4,7 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select
 
 from app.config import settings
+from app.core_plans import apply_core_plan
 from app.db import Base, OwnerAuditEvent, SessionLocal, engine
 from app.main import app
 
@@ -79,3 +80,14 @@ async def test_owner_sees_every_org_and_each_read_is_audited(client, pinned):
 async def test_owner_reads_do_not_create_an_org_or_membership(client, pinned):
     await client.get("/api/owner/overview", headers=BOSS)
     assert (await client.get("/api/owner/orgs", headers=BOSS)).json()["total"] == 0
+
+
+async def test_the_owner_sees_the_plan_core_gave(client, pinned):
+    await client.get("/api/me", headers=who("alice", "org_CorePlanOwner1"))
+    async with SessionLocal() as s:
+        await apply_core_plan(s, "org_CorePlanOwner1", "business", as_of=1, current_period_end=1_800_000_000)
+        await s.commit()
+    row = (await client.get("/api/owner/orgs", headers=BOSS)).json()["items"][0]
+    assert row["plan"] == "business"
+    sub = (await client.get(f"/api/owner/orgs/{row['id']}", headers=BOSS)).json()["subscription"]
+    assert (sub["plan"], sub["status"], sub["current_period_end"][:10]) == ("business", "active", "2027-01-15")

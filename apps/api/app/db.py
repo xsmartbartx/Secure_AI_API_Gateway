@@ -214,6 +214,16 @@ class OwnerAuditEvent(Base):
     ts: Mapped[dt.datetime] = mapped_column(UTCDateTime(), default=_now, index=True)
 
 
+async def lock_external_org(session: AsyncSession, external_org_id: str) -> None:
+    """`lock_org` for everything that decides the plan of one NEXORA organization. It works before the organization has a
+    row here, so a plan push and the first visit cannot miss each other. Like `lock_org` it first commits the open transaction."""
+    await session.commit()
+    if engine.dialect.name == "sqlite":
+        await session.execute(update(CorePlan).where(CorePlan.external_org_id == external_org_id).values(plan=CorePlan.plan))
+    else:
+        await session.execute(text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"), {"key": f"core-plan:{external_org_id}"})
+
+
 async def lock_org(session: AsyncSession, org_id: str) -> None:
     """Start a serialised section for one organization: concurrent callers wait here, one at a time, until the holder's
     transaction ends (commit or rollback). A count read after this point sees every committed reservation.

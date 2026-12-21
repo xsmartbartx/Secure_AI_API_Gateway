@@ -13,8 +13,8 @@ test('home explains the product and leads to the dashboard', async ({ page }) =>
 test('pricing shows the live plans and the FAQ', async ({ page }) => {
   await page.goto('/pricing')
   await expect(page.getByRole('heading', { name: 'Free' })).toBeVisible()
-  await expect(page.getByText('100 calls / month')).toBeVisible()
-  await expect(page.getByText('1,500 calls / month')).toBeVisible()
+  for (const calls of ['100', '1,500', '12,000', '60,000', '300,000']) await expect(page.getByText(`${calls} calls / month`, { exact: true })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Choose Pro' })).toHaveAttribute('href', 'https://console.onenexora.com/billing')
   await expect(page.getByText('Do you store my prompts?')).toBeVisible()
 })
 
