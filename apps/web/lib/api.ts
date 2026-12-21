@@ -95,3 +95,16 @@ export async function apiDownload(path: string, fallbackName: string) {
 
 export type UsageRow = { id: string | null; label: string; prefix?: string | null; revoked?: boolean; calls: number; blocked: number; errors: number; tokens_in: number; tokens_out: number }
 export type Usage = { from: string; to: string; group: 'key' | 'model' | 'day'; rows: UsageRow[]; totals: Omit<UsageRow, 'id' | 'label'> }
+
+// Platform owner's cross-organization view (404 for everyone else)
+export type OwnerOverview = { organizations: number; people: number; active_keys: number; calls_this_month: number; plans: Record<string, number> }
+export type OwnerOrgRow = { id: string; name: string; external_org_id: string | null; plan: string; quota: number; members: number; used_this_month: number; created_at: string | null }
+export type OwnerOrg = {
+  org: { id: string; name: string; external_org_id: string | null; plan: string; quota: number; created_at: string | null }
+  subscription: { plan: string; status: string; current_period_end: string | null } | null
+  usage_30d: { calls: number; blocked: number; errors: number; tokens_in: number; tokens_out: number }
+  used_this_month: number
+  members: { email: string; role: string; status: string; created_at: string | null }[]
+  keys: { name: string; hint: string; rpm_limit: number; last_used_at: string | null; revoked: boolean; created_at: string | null }[]
+  providers: { provider: string; label: string; status: string; is_default: boolean }[]
+}

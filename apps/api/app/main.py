@@ -12,7 +12,7 @@ from app.db import init_db
 from app.core_plans import sync_loop
 from app.retention import retention_loop
 from app.errors import GatewayError, envelope, gateway_error_handler
-from app.routers import account, billing, control, data, export, policies, providers as provider_routes, team
+from app.routers import account, billing, control, data, export, owner, policies, providers as provider_routes, team
 
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -79,3 +79,4 @@ app.include_router(provider_routes.router)
 app.include_router(export.router)
 app.include_router(team.router)
 app.include_router(policies.router)
+app.include_router(owner.router)

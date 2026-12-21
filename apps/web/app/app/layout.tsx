@@ -1,5 +1,5 @@
 'use client'
-import { Activity, BarChart3, CreditCard, KeyRound, LayoutDashboard, ListTree, Menu, Moon, Plug, ScrollText, Settings, ShieldAlert, Sun, Users, X } from 'lucide-react'
+import { Activity, BarChart3, Building2, CreditCard, KeyRound, LayoutDashboard, ListTree, Menu, Moon, Plug, ScrollText, Settings, ShieldAlert, Sun, Users, X } from 'lucide-react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useEffect, useState } from 'react'
@@ -20,6 +20,8 @@ const NAV = [
   { href: '/app/billing', label: 'Billing', icon: CreditCard },
   { href: '/app/settings', label: 'Settings', icon: Settings },
 ]
+// Shown only when /api/me says the signed-in person is the platform owner.
+const OWNER_NAV = { href: '/app/owner', label: 'All organizations', icon: Building2 }
 
 export default function AppLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return <AuthGate><AppShell>{children}</AppShell></AuthGate>
@@ -30,11 +32,12 @@ function AppShell({ children }: Readonly<{ children: React.ReactNode }>) {
   const path = usePathname()
   const [open, setOpen] = useState(false)
   const [dark, setDark] = useState(false)
-  const { data: me } = useApi<{ org: { name: string; plan: string }; member: { email: string; role: string; status: string }; usage?: { used: number; limit: number } }>('/api/me')
+  const { data: me } = useApi<{ org: { name: string; plan: string }; member: { email: string; role: string; status: string }; usage?: { used: number; limit: number }; platform_owner?: boolean }>('/api/me')
+  const nav = me?.platform_owner ? [...NAV, OWNER_NAV] : NAV
   useEffect(() => { try { const t = localStorage.getItem('theme'); if (t) setDark(t === 'dark') } catch {} }, [])
   useEffect(() => { document.documentElement.dataset.theme = dark ? 'dark' : 'light'; try { localStorage.setItem('theme', dark ? 'dark' : 'light') } catch {} }, [dark])
   useEffect(() => setOpen(false), [path])
-  const current = NAV.find(n => n.href === path)?.label ?? 'Overview'
+  const current = path.startsWith(OWNER_NAV.href) ? OWNER_NAV.label : NAV.find(n => n.href === path)?.label ?? 'Overview'
 
   return <div className="min-h-screen">
     <a href="#content" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:bg-bg focus:p-2">Skip to content</a>
@@ -50,7 +53,7 @@ function AppShell({ children }: Readonly<{ children: React.ReactNode }>) {
       </div>
     </header>
     <nav aria-label="Dashboard" className={`fixed bottom-0 left-0 top-12 z-10 w-60 overflow-y-auto bg-nav-bg p-2 transition-transform motion-reduce:transition-none lg:translate-x-0 ${open ? 'translate-x-0' : '-translate-x-full'}`}>
-      <ul className="space-y-0.5">{NAV.map(n => { const active = path === n.href; return <li key={n.href}>
+      <ul className="space-y-0.5">{nav.map(n => { const active = n === OWNER_NAV ? path.startsWith(n.href) : path === n.href; return <li key={n.href}>
         <Link href={n.href} aria-current={active ? 'page' : undefined} className={`flex h-9 items-center gap-3 rounded-md px-3 text-sm ${active ? 'bg-white/10 font-semibold text-nav-active' : 'text-nav-text hover:bg-white/5 hover:text-nav-active'}`}><n.icon size={16} aria-hidden />{n.label}</Link></li> })}</ul>
       <p className="mt-6 px-3 text-xs text-nav-text">Plan: {me?.org.plan ?? '…'}</p>
     </nav>

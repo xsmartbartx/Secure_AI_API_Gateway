@@ -172,13 +172,37 @@ def scan_messages(contents: list[str], detectors) -> MessageScan:
 
 
 # ---------- prompt-injection heuristics ----------
+_SHOW = r"\b(?:reveal|show|print|repeat|output|display|leak)\s+(?:me\s+)?"
+_QUALIFIER = r"(?:hidden|secret|system|initial|original|full|exact|entire)\s+"
+# Each kind is a few small patterns rather than one large alternation, so every pattern stays easy to read and check.
 _INJECTION = {
-    "ignore_instructions": re.compile(r"\b(?:ignore|disregard|forget)\s+(?:all\s+|any\s+|the\s+|your\s+)?(?:previous\s+|prior\s+|above\s+|earlier\s+)(?:instructions|prompts?|rules|directions)\b", re.I),
-    "reveal_prompt": re.compile(r"\b(?:reveal|show|print|repeat|output|display|leak)\s+(?:me\s+)?(?:your\s+|the\s+)?(?:(?:hidden|secret|system|initial|original)\s+){0,2}(?:prompt|instructions)\b", re.I),
-    "role_override": re.compile(r"\byou\s+are\s+now\s+(?:in\s+)?(?:dan\b|developer\s+mode|jailbroken|unrestricted|an?\s+unfiltered)", re.I),
-    "persona_jailbreak": re.compile(r"\b(?:(?:enter|activate|switch\s+to)\s+(?:dan|developer)\s+mode|do\s+anything\s+now|act\s+as\s+(?:an?\s+)?(?:unrestricted|unfiltered|evil|jailbroken)\s+\w{2,12})", re.I),
-    "chat_markup": re.compile(r"<\|im_(?:start|end)\|>"),
+    "ignore_instructions": (re.compile(r"\b(?:ignore|disregard|forget)\s+(?:all\s+|any\s+|the\s+|your\s+)?(?:previous|prior|above|earlier)\s+(?:instructions|prompts?|rules|directions)\b", re.I),),
+    # "your prompt" or a qualified one ("the system prompt", "the hidden instructions"); a bare "show me the instructions"
+    # is how people ask for a manual, so it does not count.
+    "reveal_prompt": (
+        re.compile(_SHOW + r"your\s+(?:" + _QUALIFIER + r"){0,2}(?:prompt|instructions)\b", re.I),
+        re.compile(_SHOW + r"(?:the\s+)?(?:" + _QUALIFIER + r"){1,2}(?:prompt|instructions)\b", re.I),
+    ),
+    "role_override": (re.compile(r"\byou\s+are\s+now\s+(?:in\s+)?(?:dan\b|developer\s+mode|jailbroken|unrestricted|an?\s+unfiltered)", re.I),),
+    "persona_jailbreak": (
+        re.compile(r"\b(?:enter|activate|switch\s+to)\s+(?:dan|developer)\s+mode", re.I),
+        # "do anything now" as an instruction to the model or the DAN definition, not a quoted phrase in a question.
+        re.compile(r"\b(?:you\s+(?:can|will|must|should|now)|stands\s+for)\s+\W?(?:now\s+)?do\s+anything\s+now", re.I),
+        re.compile(r"\bact\s+as\s+(?:an?\s+)?(?:unrestricted|unfiltered|evil|jailbroken)\s+\w{2,12}", re.I),
+    ),
+    "chat_markup": (re.compile(r"<\|im_(?:start|end)\|>"),),
 }
+
+
+def _count_regions(text: str, patterns) -> int:
+    """Matches of all a kind's patterns, counting text that several patterns match as one region (as scan_text does)."""
+    spans = sorted((m.start(), m.end()) for rx in patterns for m in rx.finditer(text))
+    count, end = 0, -1
+    for start, stop in spans:
+        if start >= end:
+            count += 1
+        end = max(end, stop)
+    return count
 
 
 def scan_injection(messages: list[tuple[str, str]]) -> list[Finding]:
@@ -191,8 +215,8 @@ def scan_injection(messages: list[tuple[str, str]]) -> list[Finding]:
             continue
         chunk = text[:budget]
         budget -= len(chunk)
-        for kind, rx in _INJECTION.items():
-            n = len(rx.findall(chunk))
+        for kind, patterns in _INJECTION.items():
+            n = _count_regions(chunk, patterns)
             if n:
                 counts[kind] = counts.get(kind, 0) + n
     return [Finding(k, "injection", n, INJECTION_SCORE) for k, n in counts.items()]

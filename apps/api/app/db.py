@@ -202,6 +202,18 @@ class UsageDaily(Base):
     __table_args__ = (Index("ix_usage_daily_org_day", "org_id", "day"),)
 
 
+class OwnerAuditEvent(Base):
+    """One row for every read the platform owner makes in the cross-organization owner view. org_id is a plain string
+    (no foreign key) so the trail outlives a deleted organization."""
+    __tablename__ = "owner_audit_events"
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=_id)
+    external_user_id: Mapped[str] = mapped_column(String)
+    action: Mapped[str] = mapped_column(String)
+    subject: Mapped[str | None] = mapped_column(String)
+    org_id: Mapped[str | None] = mapped_column(String, index=True)
+    ts: Mapped[dt.datetime] = mapped_column(UTCDateTime(), default=_now, index=True)
+
+
 async def lock_org(session: AsyncSession, org_id: str) -> None:
     """Start a serialised section for one organization: concurrent callers wait here, one at a time, until the holder's
     transaction ends (commit or rollback). A count read after this point sees every committed reservation.
