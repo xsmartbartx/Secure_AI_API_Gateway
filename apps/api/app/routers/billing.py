@@ -1,129 +1,61 @@
-import datetime as dt
+"""Billing state for the dashboard, and the endpoint NEXORA Core pushes plans to.
 
-import stripe
+The Gateway sells nothing itself: plans are bought in the NEXORA Console (`NEXORA_CONSOLE_URL/billing`), and Core
+tells the Gateway the result (`app.core_plans`)."""
+
+import json
+
 from fastapi import APIRouter, Depends, Request
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
-from app.db import Organization, StripeEvent, Subscription, get_session
+from app.core_plans import apply_core_plan, valid, verify
+from app.db import CorePlan, get_session
 from app.deps import Principal, require
 from app.errors import GatewayError
 
 router = APIRouter()
 
-PLAN_QUOTA = {"free": 100, "starter": 1500}
-
-
-def _enabled() -> bool:
-    return bool(settings.STRIPE_SECRET_KEY and settings.STRIPE_PRICE_STARTER)
-
-
-def _require_enabled() -> None:
-    if not _enabled():
-        raise GatewayError(503, "billing_disabled", "Online billing is not enabled yet.")
-    if settings.ENV == "prod" and settings.STRIPE_SECRET_KEY.startswith("sk_test_"):
-        raise GatewayError(503, "billing_misconfigured", "Billing is configured with a test key.")
-    stripe.api_key = settings.STRIPE_SECRET_KEY
+MAX_BODY = 1024
 
 
 @router.get("/api/billing")
 async def billing_state(p: Principal = Depends(require("viewer")), s: AsyncSession = Depends(get_session)):
-    sub = await s.get(Subscription, p.org.id)
-    return {"enabled": _enabled(), "plan": p.org.plan, "quota": p.org.monthly_call_quota,
-            "status": sub.status if sub else "none", "renews": sub.current_period_end if sub else None,
-            "can_manage": bool(sub and sub.stripe_customer_id)}
+    row = await s.get(CorePlan, p.org.external_org_id) if p.org.external_org_id else None
+    return {"plan": p.org.plan, "quota": p.org.monthly_call_quota,
+            "renews": row.current_period_end if row and row.plan != "free" else None,
+            "complimentary": bool(row and row.complimentary),
+            "manage_url": f"{settings.NEXORA_CONSOLE_URL.rstrip('/')}/billing"}
 
 
-@router.post("/api/billing/checkout")
-async def checkout(p: Principal = Depends(require("admin")), s: AsyncSession = Depends(get_session)):
-    _require_enabled()
-    sub = await s.get(Subscription, p.org.id)
-    if sub is None:
-        sub = Subscription(org_id=p.org.id, plan="free", status="active")
-        s.add(sub)
-    if not sub.stripe_customer_id:
-        cust = stripe.Customer.create(name=p.org.name, metadata={"org_id": p.org.id})
-        sub.stripe_customer_id = cust.id
-    await s.commit()
-    session = stripe.checkout.Session.create(
-        mode="subscription", customer=sub.stripe_customer_id, client_reference_id=p.org.id,
-        line_items=[{"price": settings.STRIPE_PRICE_STARTER, "quantity": 1}],
-        success_url=f"{settings.APP_URL}/app/billing?checkout=success",
-        cancel_url=f"{settings.APP_URL}/app/billing?checkout=cancelled",
-        subscription_data={"metadata": {"org_id": p.org.id}},
-    )
-    return {"url": session.url}
+async def _small_body(request: Request) -> bytes | None:
+    """The body, or None once it exceeds MAX_BODY: an unsigned caller must not make us buffer more than that."""
+    body = b""
+    async for chunk in request.stream():
+        if len(body) + len(chunk) > MAX_BODY:
+            return None
+        body += chunk
+    return body
 
 
-@router.post("/api/billing/portal")
-async def portal(p: Principal = Depends(require("admin")), s: AsyncSession = Depends(get_session)):
-    _require_enabled()
-    sub = await s.get(Subscription, p.org.id)
-    if not sub or not sub.stripe_customer_id:
-        raise GatewayError(409, "no_customer", "There is no billing account yet. Upgrade first.")
-    ps = stripe.billing_portal.Session.create(customer=sub.stripe_customer_id, return_url=f"{settings.APP_URL}/app/billing")
-    return {"url": ps.url}
-
-
-async def _apply(s: AsyncSession, org_id: str, plan: str, status: str, sub_id: str | None, period_end: int | None):
-    org = await s.get(Organization, org_id)
-    if org is None:
-        return
-    sub = await s.get(Subscription, org_id) or Subscription(org_id=org_id)
-    s.add(sub)
-    active = status in ("active", "trialing", "past_due")  # past_due keeps access during Stripe's retry window
-    sub.plan, sub.status, sub.stripe_subscription_id = (plan if active else "free"), status, sub_id
-    sub.current_period_end = dt.datetime.fromtimestamp(period_end, dt.timezone.utc) if period_end else None
-    org.plan = sub.plan
-    org.monthly_call_quota = PLAN_QUOTA.get(org.plan, PLAN_QUOTA["free"])
-
-
-async def _org_for_customer(s: AsyncSession, customer_id: str) -> str | None:
-    return (await s.execute(select(Subscription.org_id).where(Subscription.stripe_customer_id == customer_id))).scalar_one_or_none()
-
-
-async def _handle_event(s: AsyncSession, typ: str, obj: dict) -> None:
-    """Apply one Stripe event to our own records. Unknown event types are ignored."""
-    if typ == "checkout.session.completed" and obj.get("mode") == "subscription":
-        if org_id := obj.get("client_reference_id"):
-            await _apply(s, org_id, "starter", "active", obj.get("subscription"), None)
-    elif typ in ("customer.subscription.updated", "customer.subscription.deleted"):
-        org_id = (obj.get("metadata") or {}).get("org_id") or await _org_for_customer(s, obj["customer"])
-        if org_id:
-            status = "canceled" if typ.endswith("deleted") else obj["status"]
-            await _apply(s, org_id, "starter", status, obj["id"], obj.get("current_period_end"))
-    elif typ == "invoice.payment_failed":
-        org_id = await _org_for_customer(s, obj["customer"])
-        if org_id and (sub := await s.get(Subscription, org_id)):
-            sub.status = "past_due"
-
-
-@router.post("/webhooks/stripe")
-async def stripe_webhook(request: Request, s: AsyncSession = Depends(get_session)):
-    if not settings.STRIPE_WEBHOOK_SECRET:  # an empty secret would make a forged signature trivially computable
-        raise GatewayError(503, "webhook_not_configured", "Stripe webhooks are not configured.")
-    payload = await request.body()
+@router.post("/internal/org-plan", include_in_schema=False)
+async def core_org_plan(request: Request, s: AsyncSession = Depends(get_session)):
+    """Signed by NEXORA Core, not a user session. 404 until NEXORA_SYNC_SECRET is set. Idempotent."""
+    secret = settings.NEXORA_SYNC_SECRET
+    if not secret:
+        raise GatewayError(404, "not_found", "Not found.")
+    body = await _small_body(request)
+    if body is None or not verify(secret, request.headers.get("x-nexora-timestamp"),
+                                  request.headers.get("x-nexora-signature"), body):
+        raise GatewayError(401, "bad_signature", "Invalid signature.")
     try:
-        event = stripe.Webhook.construct_event(payload, request.headers.get("stripe-signature", ""), settings.STRIPE_WEBHOOK_SECRET)
-    except (ValueError, stripe.SignatureVerificationError):
-        raise GatewayError(400, "bad_signature", "Invalid webhook signature.") from None
-
-    event = event.to_dict() if hasattr(event, "to_dict") else event
-    if await s.get(StripeEvent, event["id"]):
-        return {"received": True, "duplicate": True}
-    s.add(StripeEvent(id=event["id"]))
-
-    await _handle_event(s, event["type"], event["data"]["object"])
+        doc = json.loads(body)
+        org_id, plan_id = doc["clerk_org_id"], doc["plan_id"]
+        as_of, end, comp = doc.get("as_of"), doc.get("current_period_end"), doc.get("complimentary", False)
+    except (ValueError, KeyError, TypeError, AttributeError):
+        raise GatewayError(400, "invalid_payload", "Invalid payload.") from None
+    if not valid(org_id, plan_id, as_of, end, comp):
+        raise GatewayError(400, "invalid_payload", "Invalid payload.")
+    status = await apply_core_plan(s, org_id, plan_id, as_of=as_of, current_period_end=end, complimentary=comp)
     await s.commit()
-    return {"received": True}
-
-
-def cancel_subscription_now(subscription_id: str) -> None:
-    """Stop billing immediately (used when an organization is deleted). The Stripe customer record stays: invoices must be kept for accounting."""
-    stripe.api_key = settings.STRIPE_SECRET_KEY
-    try:
-        stripe.Subscription.cancel(subscription_id)
-    except stripe.InvalidRequestError as e:
-        if getattr(e, "code", None) != "resource_missing":  # already gone is fine
-            raise
+    return {"status": status}

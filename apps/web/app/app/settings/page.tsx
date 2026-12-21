@@ -61,7 +61,7 @@ export default function Settings() {
       </Card>
       <Card className="border-danger p-6">
         <h2 className="font-semibold text-danger">Delete organization</h2>
-        <p className="mt-2 max-w-prose text-text-muted">Permanently deletes this organization's API keys, request logs, usage counts, and member records. Your subscription is cancelled first. Apps using your keys stop working immediately. This cannot be undone.</p>
+        <p className="mt-2 max-w-prose text-text-muted">Permanently deletes this organization's API keys, request logs, usage counts, and member records. A paid plan is not cancelled here: cancel it in the NEXORA Console first. Apps using your keys stop working immediately. This cannot be undone.</p>
         {isOwner ? <form onSubmit={destroy} className="mt-4 max-w-md space-y-3">
           <label htmlFor="confirm" className="block text-sm font-medium">Type <span className="font-mono">{me.org.name}</span> to confirm</label>
           <input id="confirm" autoComplete="off" value={confirm} onChange={e => setConfirm(e.target.value)} className="h-10 w-full rounded-md border border-border-input bg-bg px-3" />

@@ -3,32 +3,16 @@ import logging
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.config import settings
 from app.db import (AlertSent, ApiKey, Member, Organization, Policy, ProviderConnection, RequestLog, SecurityEvent, Subscription, UsageDaily)
-from app.errors import GatewayError
 from app.logsafe import clean
-from app.routers import billing
 
 log = logging.getLogger("gateway.accounts")
 
 
-async def cancel_billing(s: AsyncSession, org_id: str, strict: bool) -> None:
-    """Cancel the org's Stripe subscription before its data goes. strict=True (user-initiated delete) aborts if Stripe fails,
-    so nobody keeps being charged for a deleted organization. strict=False (account-service webhook) logs and carries on."""
-    sub = await s.get(Subscription, org_id)
-    if not (sub and sub.stripe_subscription_id and settings.STRIPE_SECRET_KEY):
-        return
-    try:
-        billing.cancel_subscription_now(sub.stripe_subscription_id)
-    except Exception:
-        log.exception("could not cancel Stripe subscription for org %s", clean(org_id))
-        if strict:
-            raise GatewayError(502, "billing_cancel_failed", "We could not cancel your subscription, so nothing was deleted. Try again, or contact support.")
-
-
 async def delete_org_data(s: AsyncSession, org_id: str) -> None:
     """Hard-delete everything stored for an organization. Explicit, ordered deletes: SQLite does not enforce ON DELETE CASCADE.
-    Stripe webhook event ids (no personal data) are kept for idempotency; the Stripe customer record is kept for accounting."""
+    The NEXORA subscription is not touched: it belongs to the NEXORA organization, which may use other products, and is
+    managed in the NEXORA Console."""
     await s.execute(delete(SecurityEvent).where(SecurityEvent.org_id == org_id))
     await s.execute(delete(RequestLog).where(RequestLog.org_id == org_id))
     await s.execute(delete(UsageDaily).where(UsageDaily.org_id == org_id))
@@ -51,7 +35,6 @@ async def remove_user_everywhere(s: AsyncSession, external_user_id: str) -> int:
     for org_id in set(orgs) | set(personal):
         left = (await s.execute(select(Member.id).where(Member.org_id == org_id).limit(1))).first()
         if left is None or org_id in personal:
-            await cancel_billing(s, org_id, strict=False)
             await delete_org_data(s, org_id)
             removed += 1
     return removed

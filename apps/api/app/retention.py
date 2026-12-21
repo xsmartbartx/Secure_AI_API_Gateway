@@ -9,10 +9,10 @@ from sqlalchemy import case, delete, func, select, update
 from app.config import settings
 from app.db import Organization, RequestLog, SecurityEvent, SessionLocal, UsageDaily
 from app.usage import log_day, utc_midnight
+from app.plans import RETENTION_DAYS
 
 log = logging.getLogger("gateway.retention")
 
-RETENTION_DAYS = {"free": 7, "starter": 30, "team": 90, "enterprise": 365}
 
 
 async def purge_org(org_id: str, plan: str, now: dt.datetime) -> int:

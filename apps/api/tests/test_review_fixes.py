@@ -42,25 +42,6 @@ async def gw_key(client):
     return {"authorization": "Bearer " + (await client.post("/api/keys", json={"name": "k"}, headers=OWNER)).json()["secret"]}
 
 
-# --- billing.py: an empty webhook secret must not make forged events verifiable ---
-async def test_stripe_webhook_refuses_everything_without_a_secret(client, monkeypatch):
-    monkeypatch.setattr(settings, "STRIPE_WEBHOOK_SECRET", "")
-    r = await client.post("/webhooks/stripe", content=b"{}", headers={"stripe-signature": "t=1,v1=anything"})
-    assert r.status_code == 503
-    assert r.json()["error"]["code"] == "webhook_not_configured"
-
-
-def test_prod_with_billing_requires_the_webhook_secret(monkeypatch):
-    from app.main import check_production_settings
-    for k, v in dict(ENV="prod", AUTH_JWKS_URL="https://x/jwks", AUTH_ISSUER="https://x", REDIS_URL="redis://x",
-                     CREDENTIAL_ENCRYPTION_KEY="k", STRIPE_SECRET_KEY="sk_live_x", STRIPE_WEBHOOK_SECRET="").items():
-        monkeypatch.setattr(settings, k, v)
-    with pytest.raises(RuntimeError, match="STRIPE_WEBHOOK_SECRET"):
-        check_production_settings()
-    monkeypatch.setattr(settings, "STRIPE_WEBHOOK_SECRET", "whsec_x")
-    check_production_settings()
-
-
 # --- control.py: spreadsheet formula injection past leading whitespace or newlines ---
 @pytest.mark.parametrize("cell", [" =1+1", "  @SUM(A1)", "\n=cmd", "\t=cmd", "\r-1", " +1"])
 def test_csv_neutralises_formulas_after_whitespace(cell):

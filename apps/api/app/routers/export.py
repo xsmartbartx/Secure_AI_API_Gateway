@@ -20,7 +20,7 @@ PAGE = 1000
 NOTES = ("Everything Gateway stores about this organization. Prompt text is never stored (request logs hold a hash). "
          "API key secrets and provider API keys are not included: secrets are stored only as a hash or encrypted and are never readable. "
          "Request logs older than your plan's retention are replaced by daily counts in usage_daily. "
-         "Billing records are held by Stripe.")
+         "Plans and invoices are held by NEXORA (console.onenexora.com/billing).")
 EXCLUDE = {"key_hash", "credential_enc"}
 
 

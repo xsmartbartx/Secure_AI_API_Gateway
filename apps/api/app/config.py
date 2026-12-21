@@ -31,10 +31,13 @@ class Settings(BaseSettings):
 
     REDIS_URL: str = ""  # empty = in-memory limiter (dev/tests only)
 
-    # Stripe (test keys until deploy). Empty = billing disabled.
-    STRIPE_SECRET_KEY: str = ""
-    STRIPE_WEBHOOK_SECRET: str = ""
-    STRIPE_PRICE_STARTER: str = ""
+    # Plans are bought in the NEXORA Console; NEXORA Core pushes them to /internal/org-plan and the Gateway pulls them
+    # every CORE_PLAN_SYNC_MINUTES (app.core_plans). Shared with Core's GATEWAY_SYNC_SECRET. Empty = no sync:
+    # organizations keep their stored plan, and those without one are on Free.
+    NEXORA_SYNC_SECRET: str = ""
+    NEXORA_API_URL: str = "https://api.onenexora.com"
+    NEXORA_CONSOLE_URL: str = "https://console.onenexora.com"
+    CORE_PLAN_SYNC_MINUTES: int = 60
     APP_URL: str = "http://localhost:3000"
 
     CORS_ORIGINS: str = "http://localhost:3000,https://gateway.onenexora.com"

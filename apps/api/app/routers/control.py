@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import accounts
 from app.config import settings
-from app.retention import RETENTION_DAYS
+from app.plans import RETENTION_DAYS
 from app.db import Member, ApiKey, RequestLog, SecurityEvent, get_session
 from app.deps import Principal, require
 from app.usage import billable_this_month, key_month_usage, usage_rows, utc_midnight
@@ -66,7 +66,6 @@ async def delete_org(body: OrgDelete, p: Principal = Depends(require("owner")), 
     """Permanently delete the organization and everything stored for it. The caller must type the organization's name."""
     if body.confirm != p.org.name:
         raise GatewayError(422, "confirmation_mismatch", "Type the organization name exactly to confirm.")
-    await accounts.cancel_billing(s, p.org.id, strict=True)
     await accounts.delete_org_data(s, p.org.id)
     await s.commit()
     return {"deleted": True}

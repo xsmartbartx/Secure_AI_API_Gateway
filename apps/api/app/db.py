@@ -112,7 +112,21 @@ class SecurityEvent(Base):
     ts: Mapped[dt.datetime] = mapped_column(UTCDateTime(), default=_now)
 
 
+class CorePlan(Base):
+    """The Gateway plan NEXORA Core gave a NEXORA (Clerk) organization. Keyed by that id, not by our organization row, so
+    a plan bought before the organization first opens the Gateway applies when it does (see app.core_plans)."""
+    __tablename__ = "core_plans"
+    external_org_id: Mapped[str] = mapped_column(String, primary_key=True)
+    plan: Mapped[str] = mapped_column(String, default="free")
+    as_of: Mapped[int | None] = mapped_column(BigInteger)  # Core's clock (unix seconds); older updates are ignored
+    current_period_end: Mapped[dt.datetime | None] = mapped_column(UTCDateTime())
+    complimentary: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    updated_at: Mapped[dt.datetime] = mapped_column(UTCDateTime(), default=_now, onupdate=_now)
+
+
 class Subscription(Base):
+    """Legacy: the Gateway's own Stripe subscription, from before billing moved to NEXORA Core. No longer written;
+    kept so existing rows stay readable in data exports."""
     __tablename__ = "subscriptions"
     org_id: Mapped[str] = mapped_column(ForeignKey(ORG_ID, ondelete="CASCADE"), primary_key=True)
     stripe_customer_id: Mapped[str | None] = mapped_column(String, unique=True)
@@ -124,7 +138,7 @@ class Subscription(Base):
 
 
 class StripeEvent(Base):
-    """Webhook idempotency: an event id is processed at most once."""
+    """Legacy: idempotency for the Gateway's former Stripe webhook. No longer written."""
     __tablename__ = "stripe_events"
     id: Mapped[str] = mapped_column(String, primary_key=True)
     received_at: Mapped[dt.datetime] = mapped_column(UTCDateTime(), default=_now)
@@ -198,6 +212,16 @@ class OwnerAuditEvent(Base):
     subject: Mapped[str | None] = mapped_column(String)
     org_id: Mapped[str | None] = mapped_column(String, index=True)
     ts: Mapped[dt.datetime] = mapped_column(UTCDateTime(), default=_now, index=True)
+
+
+async def lock_external_org(session: AsyncSession, external_org_id: str) -> None:
+    """`lock_org` for everything that decides the plan of one NEXORA organization. It works before the organization has a
+    row here, so a plan push and the first visit cannot miss each other. Like `lock_org` it first commits the open transaction."""
+    await session.commit()
+    if engine.dialect.name == "sqlite":
+        await session.execute(update(CorePlan).where(CorePlan.external_org_id == external_org_id).values(plan=CorePlan.plan))
+    else:
+        await session.execute(text("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))"), {"key": f"core-plan:{external_org_id}"})
 
 
 async def lock_org(session: AsyncSession, org_id: str) -> None:

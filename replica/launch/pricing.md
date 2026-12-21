@@ -16,19 +16,6 @@ Markup/fees on routers is the only price theme with evidence: 5% surcharge on Op
 - The live free tier (100 calls) is **100x smaller** than competitors' free tiers (10k logs/requests). Starter at 1,500 calls is below the competitors' free tiers. A developer evaluating Gateway will exhaust 100 calls in an afternoon of testing. This is the biggest adoption risk in the pricing, and it is a business decision, not a code one.
 - Your advantages are real and should be the message: no markup on tokens, no credit top-up fee, hosted, hash-only logging.
 
-## Recommendation (needs your decision; site and code still use the live numbers)
-| tier | for | price | included calls |
-| --- | --- | --- | --- |
-| Free | evaluating and side projects | $0 | **1,000 / mo**, 7-day logs |
-| Starter | one team in production | $19/mo | **25,000 / mo**, 30-day logs |
-| Team | several apps, roles, higher limits | $79/mo | **250,000 / mo**, RBAC, 90-day logs |
-| Enterprise | audit, SSO, DPA | contact | custom |
-Annual: 2 months free. Overage: none at launch; hard stop with a clear 429 and an upgrade link (users complained about surprise charges elsewhere; the sample on this is thin).
-Check unit economics first: per-call cost of your infra (db write per call, Redis) must be well under $19/25k = $0.00076 per call. A write-per-call design at that price needs the log queue/batching from `backend.md`.
-To apply: change `PLAN_QUOTA` in `apps/api/app/routers/billing.py`, `FREE_MONTHLY_QUOTA` in config, the plan cards in `apps/web/app/pricing/page.tsx`, and the live NEXORA product page.
-
-## Billing behaviour already built
-One-click manage/cancel via Stripe Billing Portal; downgrade on cancel by webhook; past_due keeps access during Stripe's retry; no per-seat pricing; no card form of our own.
-
-## Stripe objects for you to create (test mode first)
-Product "NEXORA Gateway Starter" with a $19/month recurring price -> `STRIPE_PRICE_STARTER`. (Team price after you decide tiers.) Webhook endpoint `/webhooks/stripe`.
+## Decision (2026-12-21)
+One price list, NEXORA's: Free 100 calls a month, Starter $19 / 1,500, Pro $59 / 12,000, Business $199 / 60,000, Scale $599 / 300,000. Plans are bought in the NEXORA Console, which sends them to the Gateway.
+Prices and quotas are owned by the `gateway` catalog in NEXORA's `packages/billing`. This repository mirrors them in `apps/api/app/plans.py` (enforcement) and `apps/web/lib/plans.ts` (display).

@@ -7,7 +7,7 @@
 - Roles (viewer/developer/admin/owner) enforced per route; cross-org access returns empty/404 (tested).
 - Control-plane auth: dev headers (dev only) or JWT via JWKS (`AUTH_JWKS_URL`, `AUTH_ISSUER`); prod refuses to boot without them and without `REDIS_URL`.
 - Redis sliding-window limiter (same interface as the in-memory one): one atomic Lua script on Redis's own clock, a blocking connection pool, fails open (logged) if Redis is down. Verified against real Redis 4 workers wide: exactly 20 of 80 calls admitted on a 20/min key. `REDIS_TEST_URL=redis://… pytest tests/test_redis_limiter.py` runs its tests (skipped otherwise).
-- Stripe Checkout, Billing Portal, webhook (`checkout.session.completed`, `customer.subscription.updated|deleted`, `invoice.payment_failed`): signature verified, event ids stored, idempotent; downgrade on cancel. Tested with signed fake events. **Not exercised against Stripe test mode yet.**
+- Plans come from NEXORA Core (`app/core_plans.py`): signed push to `/internal/org-plan` and a periodic pull. The Gateway has no Stripe integration of its own; plans are bought in the NEXORA Console.
 - Alembic initial migration (`apps/api/migrations`), verified `upgrade head` on SQLite. Postgres not yet run.
 - `seed.py` for demo data. `.env.example` lists every variable.
 
@@ -15,7 +15,7 @@
 1. **Postgres** (Neon/Supabase): set `DATABASE_URL=postgresql+asyncpg://...`, run `alembic upgrade head`; enable daily backups.
 2. **Redis** (Upstash): `REDIS_URL`.
 3. **NEXORA account SSO**: BUILT (see SSO section below). Remaining for you: confirm on the Clerk dashboard that `https://gateway.onenexora.com` is an allowed redirect/origin and test one real sign-in.
-4. **Stripe (test mode)**: `STRIPE_SECRET_KEY`, create a $19/mo Starter price -> `STRIPE_PRICE_STARTER`, webhook endpoint `/webhooks/stripe` -> `STRIPE_WEBHOOK_SECRET`. Test with card 4242 4242 4242 4242.
+4. **NEXORA Core sync**: one random secret, set here as `NEXORA_SYNC_SECRET` and in Core as `GATEWAY_SYNC_SECRET`, plus Core's `GATEWAY_SYNC_URL` (this API's `/internal/org-plan`).
 5. **Upstream provider key** (`ANTHROPIC_API_KEY` or `OPENAI_API_KEY`) for the platform default.
 6. **Resend** + sending domain (SPF/DKIM) when email is added.
 
@@ -34,7 +34,7 @@ other policy types, webhooks out, invites from inside Gateway (they live in the 
 - [ ] privacy policy lists processors (Stripe, host, Neon, Upstash, upstream LLM provider): policy page is still a draft
 - [ ] `DEV_AUTH` header trust is disabled when `ENV=prod` (code) but verify in deploy preflight
 - [ ] CORS origin list reviewed for the real domain
-- [ ] Cancel is one click via Stripe portal (built, untested with Stripe)
+- [n/a] cancelling a plan: done in the NEXORA Console
 
 ## Known gaps worth fixing before launch
 - Playground rate-limit key is per member but the limiter is the per-key limiter; fine for now.
