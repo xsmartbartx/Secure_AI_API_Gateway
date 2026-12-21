@@ -50,6 +50,10 @@ services:
       APP_URL: https://${GATEWAY_PUBLIC_HOST:-gateway.onenexora.com}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      # limits on calls made with the two shared keys above (customers' own provider keys are not limited)
+      SHARED_KEY_MODELS: ${SHARED_KEY_MODELS:-}
+      SHARED_KEY_MAX_OUTPUT_TOKENS: ${SHARED_KEY_MAX_OUTPUT_TOKENS:-1024}
+      SHARED_KEY_MAX_INPUT_CHARS: ${SHARED_KEY_MAX_INPUT_CHARS:-100000}
       ACCOUNT_WEBHOOK_SECRET: ${ACCOUNT_WEBHOOK_SECRET:-}
       NEXORA_OWNER_USER_IDS: ${NEXORA_OWNER_USER_IDS:-}
       STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}

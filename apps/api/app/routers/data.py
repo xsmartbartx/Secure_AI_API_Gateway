@@ -32,7 +32,7 @@ MAX_CALL_SECONDS = 300      # a non-streaming call, or the first chunk of a stre
 MAX_STREAM_SECONDS = 540    # a whole stream
 
 ADAPTERS = {"anthropic": AnthropicAdapter(), "openai": OpenAIAdapter(), "mock": MockAdapter()}
-DEFAULT_MODEL = {"anthropic": "claude-sonnet-5-5", "openai": "gpt-4o", "mock": "mock-1"}
+DEFAULT_MODEL = {"anthropic": "claude-haiku-5-5", "openai": "gpt-4o", "mock": "mock-1"}
 
 
 def pick_provider(req: UnifiedChatRequest) -> str:
@@ -128,6 +128,22 @@ async def _block_by_policy(session: AsyncSession, entry: RequestLog, events: lis
     return error
 
 
+def _limit_shared_key_call(provider: str, body: UnifiedChatRequest) -> None:
+    """Bound what one call on the shared key can cost: which model, how much output, how much input. Sets the output cap when
+    the caller names none, because OpenAI would otherwise generate up to the model's own maximum."""
+    own_key = "Add your own provider key under Providers to lift this limit."
+    allowed = settings.shared_key_models or {DEFAULT_MODEL[provider]}
+    if body.model not in allowed:
+        raise GatewayError(403, "model_not_included", f"The model '{body.model}' is not available on the shared key. Available: {', '.join(sorted(allowed))}. {own_key}")
+    cap = settings.SHARED_KEY_MAX_OUTPUT_TOKENS
+    if body.max_tokens is None:
+        body.max_tokens = cap
+    elif body.max_tokens > cap:
+        raise GatewayError(422, "max_tokens_too_large", f"max_tokens can be at most {cap} on the shared key. {own_key}")
+    if sum(len(m.content) for m in body.messages) > settings.SHARED_KEY_MAX_INPUT_CHARS:
+        raise GatewayError(413, "input_too_large", f"Messages can total at most {settings.SHARED_KEY_MAX_INPUT_CHARS} characters on the shared key. {own_key}")
+
+
 def _model_events(verdict: policy.Verdict, model: str, outcome: str) -> list[policy.EventSpec]:
     if verdict.action == "allow":
         return []
@@ -148,6 +164,8 @@ async def _preflight(request: Request, body: UnifiedChatRequest, key: ApiKey, se
             raise early
     provider, credential, conn_id = await _resolve_upstream(session, key.org_id, body)
     body.model = body.model or DEFAULT_MODEL[provider]  # the effective model is what the policy judges
+    if credential is None and provider != "mock":
+        _limit_shared_key_call(provider, body)
     policies = await policy.load_policies(session, key.org_id)
     model_verdict = policy.check_model(policies, body.model)
     content = policy.check_content(policies, [(m.role, m.content) for m in body.messages])
