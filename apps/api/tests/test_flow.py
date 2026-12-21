@@ -245,6 +245,7 @@ async def test_core_push_refuses_malformed_and_oversized_bodies(client, monkeypa
             read += 1
             yield b"x" * 1000
     assert (await client.post("/internal/org-plan", content=endless(), headers=_core(_plan())[1])).status_code == 401
+    assert read < 100
 
 
 async def test_pull_keeps_the_plan_of_an_org_listed_with_unusable_values(client, monkeypatch):
@@ -255,6 +256,7 @@ async def test_pull_keeps_the_plan_of_an_org_listed_with_unusable_values(client,
     assert (await _pull([{"org_id": NX_ORG, "plan_id": "platinum"}]))["freed"] == 0
     assert await _pull(["not an entry"]) is None  # refused as a whole: it could stand for any organization
     assert await _pull([{"plan_id": "pro"}]) is None
+    assert await _pull([{"org_id": "", "plan_id": "pro"}]) is None
     assert (await client.get("/api/me", headers=NX)).json()["org"]["plan"] == "pro"
 
 

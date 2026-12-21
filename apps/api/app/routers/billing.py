@@ -32,9 +32,9 @@ async def _small_body(request: Request) -> bytes | None:
     """The body, or None once it exceeds MAX_BODY: an unsigned caller must not make us buffer more than that."""
     body = b""
     async for chunk in request.stream():
-        body += chunk
-        if len(body) > MAX_BODY:
+        if len(body) + len(chunk) > MAX_BODY:
             return None
+        body += chunk
     return body
 
 

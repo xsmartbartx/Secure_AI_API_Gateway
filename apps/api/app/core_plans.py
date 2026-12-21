@@ -134,7 +134,7 @@ async def fetch_core_plans(secret: str, api_url: str, *, now: int | None = None,
     except (ValueError, KeyError, TypeError) as exc:
         raise CorePullError("NEXORA Core sent an unexpected body") from exc
     # an entry we cannot tie to an organization would make that organization look unlisted, so the whole answer is refused
-    if not isinstance(entitlements, list) or not all(isinstance(e, dict) and isinstance(e.get("org_id"), str) for e in entitlements):
+    if not isinstance(entitlements, list) or not all(isinstance(e, dict) and isinstance(e.get("org_id"), str) and e["org_id"] for e in entitlements):
         raise CorePullError("NEXORA Core sent an unexpected body")
     return entitlements
 
