@@ -19,7 +19,7 @@ export function Card({ children, className }: Readonly<{ children: ReactNode; cl
 
 export function PageHeader({ title, description, action }: Readonly<{ title: string; description?: string; action?: ReactNode }>) {
   return <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
-    <div><h1 className="text-[28px] leading-[34px] font-semibold">{title}</h1>{description && <p className="mt-1 text-text-muted">{description}</p>}</div>{action}</div>
+    <div className="min-w-0"><h1 className="text-2xl font-semibold tracking-tight break-words">{title}</h1>{description && <p className="mt-1.5 max-w-2xl text-text-muted">{description}</p>}</div>{action}</div>
 }
 
 export function Pill({ decision }: Readonly<{ decision: 'allow' | 'flag' | 'block' | 'error' | 'pending' }>) {

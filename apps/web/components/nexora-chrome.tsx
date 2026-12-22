@@ -60,6 +60,11 @@ export function ProductBar() {
   );
 }
 
+/** The NEXORA bar alone, above the dashboard, which has its own nav. */
+export function GlobalBar() {
+  return <nexora-bar theme-fallback={FALLBACK} dangerouslySetInnerHTML={EMPTY} suppressHydrationWarning />;
+}
+
 export function NexoraFooter() {
   return <nexora-footer theme-fallback={FALLBACK} dangerouslySetInnerHTML={EMPTY} suppressHydrationWarning />;
 }
