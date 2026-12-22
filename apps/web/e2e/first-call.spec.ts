@@ -25,7 +25,7 @@ test('F01 first call: empty overview, create key, call, see it logged', async ({
   await done.click()
   await expect(banner).toBeHidden()
   await expect(page.getByRole('cell', { name: 'production-backend' })).toBeVisible()
-  await expect(page.getByText('Never')).toBeVisible()
+  await expect(page.getByRole('cell', { name: 'Never' })).toBeVisible()
   expect(await page.content()).not.toContain(secret) // the secret is gone from the page once dismissed
 
   const r = await gateway.call(secret, 'first call')
@@ -34,7 +34,7 @@ test('F01 first call: empty overview, create key, call, see it logged', async ({
   expect((await r.json()).choices[0].message.content).toContain('first call')
 
   await page.reload()
-  await expect(page.getByText('Never')).toBeHidden() // last used is now set
+  await expect(page.getByRole('cell', { name: 'Never' })).toBeHidden() // last used is now set
 
   await page.getByRole('link', { name: 'Logs' }).click()
   const row = page.getByRole('row').filter({ hasText: 'mock-1' })

@@ -9,7 +9,6 @@ for (const theme of ['light', 'dark'] as const) {
   for (const path of PAGES) {
     test(`axe: ${path} (${theme})`, async ({ page }) => {
       await page.emulateMedia({ colorScheme: theme })
-      await page.addInitScript(t => { try { localStorage.setItem('theme', t) } catch {} }, theme)
       await page.goto(path)
       await expect(page.locator('h1').first()).toBeVisible()
       await page.waitForLoadState('networkidle')
