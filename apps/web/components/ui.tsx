@@ -14,7 +14,8 @@ export function Button({ variant = 'primary', size = 'md', loading, className, c
 }
 
 export function Card({ children, className }: Readonly<{ children: ReactNode; className?: string }>) {
-  return <div className={cx('rounded-lg border border-border bg-surface-raised shadow-card', className)}>{children}</div>
+  // relative: a hidden (sr-only) table heading is positioned, and would otherwise widen the page.
+  return <div className={cx('relative rounded-lg border border-border bg-surface-raised shadow-card', className)}>{children}</div>
 }
 
 export function PageHeader({ title, description, action }: Readonly<{ title: string; description?: string; action?: ReactNode }>) {

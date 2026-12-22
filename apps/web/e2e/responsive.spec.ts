@@ -14,6 +14,14 @@ test.describe('390px phone', () => {
     })
   }
 
+  test('no horizontal scroll with rows in the keys table', async ({ page, gateway }) => {
+    await gateway.createKey('phone-key')
+    await page.goto('/app/keys')
+    await expect(page.getByRole('cell', { name: 'phone-key' })).toBeVisible()
+    const { sw, cw } = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }))
+    expect(sw).toBeLessThanOrEqual(cw)
+  })
+
   test('the dashboard menu opens and closes and navigates', async ({ page }) => {
     await page.goto('/app')
     const nav = page.getByRole('navigation', { name: 'Dashboard' })
