@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import Link from 'next/link'
 import { MarketingShell, Section } from '@/components/marketing'
 
 export const metadata: Metadata = { title: 'Data handling' }
@@ -26,6 +27,6 @@ export default function DataHandling() {
     <h2 className="mt-12 text-[28px] font-semibold leading-[34px]">Deleting your data</h2>
     <p className="mt-2 max-w-prose text-text-muted">An owner can delete the organization from Settings. That removes keys, logs, usage counts and members. A paid plan belongs to the NEXORA organization and is cancelled in the NEXORA Console. If your NEXORA account or organization is deleted, Gateway removes the matching data automatically.</p>
     <h2 className="mt-12 text-[28px] font-semibold leading-[34px]">Processors</h2>
-    <p className="mt-2 max-w-prose text-text-muted">This list will name every service that handles your data (hosting, database, payments, and your model provider) before general availability. It is a draft until then.</p>
+    <p className="mt-2 max-w-prose text-text-muted">Oracle Cloud Infrastructure hosts the servers and the database in Frankfurt, Germany. Clerk handles sign-in, Stripe handles payments, and Anthropic or OpenAI receives the calls you send to it. The <Link className="underline" href="/privacy">Privacy page</Link> has the full list.</p>
   </Section></MarketingShell>
 }
