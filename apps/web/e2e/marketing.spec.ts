@@ -3,7 +3,7 @@ import { expect, test } from './fixtures'
 test('home explains the product and leads to the dashboard', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Install nothing')
-  await expect(page.getByText('curl https://api.onenexora.com/v1/chat')).toBeVisible()
+  await expect(page.getByText('curl https://gateway-next-api.onenexora.com/v1/chat')).toBeVisible()
   await expect(page.getByRole('heading', { name: 'What is real today' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'On the roadmap' })).toBeVisible()
   await page.getByRole('link', { name: 'Open Gateway' }).first().click()

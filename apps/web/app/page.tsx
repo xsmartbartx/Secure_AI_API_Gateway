@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { CodeBlock } from '@/components/ui'
 import { MarketingShell, Section } from '@/components/marketing'
 
-const sample = String.raw`curl https://api.onenexora.com/v1/chat \
+const sample = String.raw`curl https://gateway-next-api.onenexora.com/v1/chat \
   -H "Authorization: Bearer nx_live_..." \
   -H "Content-Type: application/json" \
   -d '{"messages":[{"role":"user","content":"Hello"}]}'`
